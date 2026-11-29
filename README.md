@@ -205,6 +205,8 @@ types/
 7. รัน `npm run dev`
 8. เริ่มใช้งานที่หน้า Schedule และ Create Booking ก่อน
 
+การอัปเดตให้รองรับสูงสุด 5 ตัวต่อบิล: รัน [20261129_booking_five_pets.sql](supabase/migrations/20261129_booking_five_pets.sql) ใน Supabase ก่อน deploy แอปรุ่นนี้ เพื่อเพิ่มช่องสัตว์เลี้ยงและอัปเดตฟังก์ชันสร้างบิล ตารางคิว และบิลค้างชำระ การจองโรงแรมยังจำกัดตามความจุของห้องที่เลือก
+
 ## 9. Development Plan
 
 ### Phase 1: MVP

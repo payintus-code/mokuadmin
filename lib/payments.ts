@@ -279,6 +279,9 @@ export async function prepareBookingPayment(
         customers!inner(full_name),
         pets!bookings_pet_id_fkey!inner(id, name, species),
         secondary_pets:pets!bookings_secondary_pet_id_fkey(id, name, species),
+        third_pets:pets!bookings_third_pet_id_fkey(id, name, species),
+        fourth_pets:pets!bookings_fourth_pet_id_fkey(id, name, species),
+        fifth_pets:pets!bookings_fifth_pet_id_fkey(id, name, species),
         rooms(name),
         booking_items(qty, unit_price, services(name)),
         booking_payments(id, booking_id, amount, method, status, reference_no, receipt_no, receipt_issued_at, paid_at, note)
@@ -295,6 +298,9 @@ export async function prepareBookingPayment(
   const customer = toSingle(data.customers);
   const primaryPet = toSingle(data.pets);
   const secondaryPet = toSingle(data.secondary_pets);
+  const thirdPet = toSingle(data.third_pets);
+  const fourthPet = toSingle(data.fourth_pets);
+  const fifthPet = toSingle(data.fifth_pets);
   const room = toSingle(data.rooms);
   const payment = toSingle(data.booking_payments) as BookingPayment | null;
   const paidAmount = Number(payment?.amount ?? 0);
@@ -325,7 +331,7 @@ export async function prepareBookingPayment(
 
   return {
     bookingId: data.id,
-    pets: [primaryPet, secondaryPet].filter((pet): pet is NonNullable<typeof pet> => Boolean(pet)).map((pet) => ({ id: pet.id, name: pet.name, species: pet.species })),
+    pets: [primaryPet, secondaryPet, thirdPet, fourthPet, fifthPet].filter((pet): pet is NonNullable<typeof pet> => Boolean(pet)).map((pet) => ({ id: pet.id, name: pet.name, species: pet.species })),
     bookingNo: data.booking_no,
     bookingType: data.booking_type,
     bookingStatus: data.status,
@@ -340,7 +346,7 @@ export async function prepareBookingPayment(
     paymentStatus,
     customerId: data.customer_id ?? null,
     customerName: customer?.full_name ?? "-",
-    petName: [primaryPet?.name, secondaryPet?.name].filter((name): name is string => Boolean(name)).join(", ") || "-",
+    petName: [primaryPet?.name, secondaryPet?.name, thirdPet?.name, fourthPet?.name, fifthPet?.name].filter((name): name is string => Boolean(name)).join(", ") || "-",
     roomName: room?.name ?? null,
     servicesSummary:
       data.booking_items

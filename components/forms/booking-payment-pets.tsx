@@ -52,7 +52,7 @@ export function BookingPaymentPets({ bookingId, pets, customerPets, onSave }: {
         {rows.map((row, index) => <div className="grooming-pet-panel stack" key={index}>
           <div className="grooming-pet-heading"><strong>สัตว์เลี้ยงตัวที่ {index + 1}</strong>
             {row.id ? <button className="btn btn-ghost" type="button" onClick={() => changeRow(index, { id: null })}>กำหนดชื่อให้ตัวนี้</button> : null}
-            {index >= pets.length ? <button className="btn btn-ghost" type="button" onClick={() => { setRows((current) => current.slice(0, index)); setSaved(false); setError(""); }}>นำตัวที่เพิ่มออก</button> : null}
+            {index >= pets.length ? <button className="btn btn-ghost" type="button" onClick={() => { setRows((current) => current.filter((_, position) => position !== index)); setSaved(false); setError(""); }}>นำตัวที่เพิ่มออก</button> : null}
           </div>
           <label className="label">เลือกจากข้อมูลลูกค้า หรือกำหนดชื่อใหม่
             <select className="select" aria-label={`เลือกสัตว์เลี้ยงตัวที่ ${index + 1}`} value={row.id ?? ""} onChange={(event) => {
@@ -68,8 +68,8 @@ export function BookingPaymentPets({ bookingId, pets, customerPets, onSave }: {
             <label className="label">ประเภทสัตว์<select className="select" aria-label={`ประเภทสัตว์ตัวที่ ${index + 1}`} value={row.species} disabled={Boolean(row.id)} onChange={(event) => changeRow(index, { species: event.target.value as "cat" | "dog" })}><option value="cat">แมว</option><option value="dog">สุนัข</option></select></label>
           </div>
         </div>)}
-        {rows.length < 2 ? <button className="btn btn-secondary" type="button" onClick={() => { setRows((current) => [...current, { id: null, name: "", species: current[0]?.species ?? "cat" }]); setSaved(false); setError(""); }}>เพิ่มสัตว์เลี้ยงตัวที่ 2</button> : null}
-        <p className="grooming-help">กำหนดชื่อสำหรับบิลนี้ได้ โดยชื่อในบิลอื่นยังคงเดิม รองรับสูงสุด 2 ตัวต่อบิล</p>
+        {rows.length < 5 ? <button className="btn btn-secondary" type="button" onClick={() => { setRows((current) => [...current, { id: null, name: "", species: current[0]?.species ?? "cat" }]); setSaved(false); setError(""); }}>เพิ่มสัตว์เลี้ยงตัวที่ {rows.length + 1}</button> : null}
+        <p className="grooming-help">กำหนดชื่อสำหรับบิลนี้ได้ โดยชื่อในบิลอื่นยังคงเดิม รองรับสูงสุด 5 ตัวต่อบิล</p>
         <button className="btn btn-primary" type="submit">{pending ? "กำลังบันทึกรายชื่อ..." : "บันทึกรายชื่อในบิล"}</button>
       </fieldset>
       {error ? <p className="state-note state-note-danger" role="alert">{error}</p> : null}

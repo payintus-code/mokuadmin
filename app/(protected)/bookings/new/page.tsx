@@ -59,6 +59,7 @@ export default async function NewBookingPage({
                 customerName: repeatDraft.customer.full_name,
                 petId: repeatDraft.petId,
                 secondaryPetId: repeatDraft.secondaryPetId,
+                additionalPetIds: repeatDraft.additionalPetIds,
                 serviceId: repeatDraft.serviceId,
                 totalAmount: repeatDraft.totalAmount,
                 note: repeatDraft.note

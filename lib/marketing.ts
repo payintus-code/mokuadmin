@@ -75,6 +75,9 @@ function mapBooking(row: {
   customers?: { full_name?: string; phone?: string | null; facebook_name?: string | null; created_at?: string | null } | Array<{ full_name?: string; phone?: string | null; facebook_name?: string | null; created_at?: string | null }> | null;
   pets?: { name?: string; species?: string; breed?: string | null } | Array<{ name?: string; species?: string; breed?: string | null }> | null;
   secondary_pets?: { name?: string; species?: string; breed?: string | null } | Array<{ name?: string; species?: string; breed?: string | null }> | null;
+  third_pets?: { name?: string; species?: string; breed?: string | null } | Array<{ name?: string; species?: string; breed?: string | null }> | null;
+  fourth_pets?: { name?: string; species?: string; breed?: string | null } | Array<{ name?: string; species?: string; breed?: string | null }> | null;
+  fifth_pets?: { name?: string; species?: string; breed?: string | null } | Array<{ name?: string; species?: string; breed?: string | null }> | null;
   rooms?: { name?: string | null } | Array<{ name?: string | null }> | null;
   booking_items?: Array<{
     qty?: number | string | null;
@@ -85,6 +88,9 @@ function mapBooking(row: {
   const customer = toSingle(row.customers);
   const primaryPet = toSingle(row.pets);
   const secondaryPet = toSingle(row.secondary_pets);
+  const thirdPet = toSingle(row.third_pets);
+  const fourthPet = toSingle(row.fourth_pets);
+  const fifthPet = toSingle(row.fifth_pets);
   const room = toSingle(row.rooms);
 
   return {
@@ -99,7 +105,7 @@ function mapBooking(row: {
     endAt: row.end_at,
     totalAmount: Number(row.total_amount ?? 0),
     roomName: room?.name ?? null,
-    pets: [primaryPet, secondaryPet]
+    pets: [primaryPet, secondaryPet, thirdPet, fourthPet, fifthPet]
       .filter((pet): pet is NonNullable<typeof pet> => Boolean(pet))
       .map((pet) => ({
         name: pet.name ?? "-",
@@ -264,6 +270,9 @@ export async function getMarketingDashboard(filters: MarketingDashboardFilters):
         customers!inner(full_name, phone, facebook_name, created_at),
         pets!bookings_pet_id_fkey(name, species, breed),
         secondary_pets:pets!bookings_secondary_pet_id_fkey(name, species, breed),
+        third_pets:pets!bookings_third_pet_id_fkey(name, species, breed),
+        fourth_pets:pets!bookings_fourth_pet_id_fkey(name, species, breed),
+        fifth_pets:pets!bookings_fifth_pet_id_fkey(name, species, breed),
         rooms(name),
         booking_items(qty, unit_price, services(name))
       `

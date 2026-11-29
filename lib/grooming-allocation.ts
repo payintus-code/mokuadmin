@@ -43,7 +43,7 @@ export function parseGroomingAllocation(value: unknown, allowedStaffIds?: string
   if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) throw invalid();
   const data = parsed as Record<string, unknown>;
   if (data.version === 2) {
-    if (!Array.isArray(data.pets) || data.pets.length < 1 || data.pets.length > 2) throw invalid();
+    if (!Array.isArray(data.pets) || data.pets.length < 1 || data.pets.length > 5) throw invalid();
     const pets = data.pets.map((raw): PetGroomingAllocation => {
       if (!raw || typeof raw !== "object" || Array.isArray(raw)) throw invalid();
       const pet = raw as Record<string, unknown>;
@@ -72,7 +72,7 @@ export function parseGroomingAllocation(value: unknown, allowedStaffIds?: string
   const stages: Record<string, string[]> = {};
   for (const stage of definitions) {
     const ids = rawStages[stage.key];
-    if (!Array.isArray(ids) || ids.length < 1 || ids.length > 2 || new Set(ids).size !== ids.length ||
+    if (!Array.isArray(ids) || ids.length < 1 || ids.length > 5 || new Set(ids).size !== ids.length ||
         ids.some((id) => typeof id !== "string" || !id.trim() || (allowedStaffIds && !allowedStaffIds.includes(id)))) throw invalid();
     stages[stage.key] = ids;
   }

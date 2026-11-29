@@ -4,7 +4,7 @@ export type PaymentPetDraft = { id: string | null; name: string; species: "cat" 
 export type PaymentPetOption = { id: string; name: string; species: string; is_active?: boolean };
 
 export function parsePaymentPetDrafts(value: unknown): PaymentPetDraft[] {
-  if (!Array.isArray(value) || value.length < 1 || value.length > 2) throw new Error("กรุณาระบุสัตว์เลี้ยง 1–2 ตัวในบิล");
+  if (!Array.isArray(value) || value.length < 1 || value.length > 5) throw new Error("กรุณาระบุสัตว์เลี้ยง 1–5 ตัวในบิล");
   const drafts = value.map((raw): PaymentPetDraft => {
     if (!raw || typeof raw !== "object" || Array.isArray(raw)) throw new Error("ข้อมูลสัตว์เลี้ยงไม่ถูกต้อง");
     const data = raw as Record<string, unknown>;
@@ -35,7 +35,7 @@ export async function resolvePaymentBookingPetIds(drafts: PaymentPetDraft[], ava
 }
 
 export function remapPaymentPetAllocation(allocation: GroomingAllocation | null, previousIds: string[], nextIds: string[]): GroomingAllocation | null {
-  if (nextIds.length < previousIds.length || nextIds.length > 2 || !nextIds.length) throw new Error("ไม่สามารถนำสัตว์เลี้ยงเดิมออกจากบิลในหน้ารับเงินได้");
+  if (nextIds.length < previousIds.length || nextIds.length > 5 || !nextIds.length) throw new Error("ไม่สามารถนำสัตว์เลี้ยงเดิมออกจากบิลในหน้ารับเงินได้");
   if (!allocation || !isPerPetAllocation(allocation)) return allocation;
   const retained = nextIds.map((id) => allocation.pets.find((pet) => pet.petId === id));
   const used = new Set(retained.filter((pet) => Boolean(pet)).map((pet) => pet!.petId));

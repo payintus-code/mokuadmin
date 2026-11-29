@@ -200,7 +200,7 @@ test("trims whitespace around slash while keeping spaces inside an individual pe
 });
 
 test("rejects missing, duplicate or excessive names instead of silently losing a pet", () => {
-  for (const names of ["น้องโอ๊ะ/", "/อุง", "น้องโอ๊ะ//อุง", "น้องโอ๊ะ/น้องโอ๊ะ", "น้องโอ๊ะ/อุง/โมจิ"]) {
+  for (const names of ["น้องโอ๊ะ/", "/อุง", "น้องโอ๊ะ//อุง", "น้องโอ๊ะ/น้องโอ๊ะ", "น้องโอ๊ะ/อุง/โมจิ/ลูน่า/มะลิ/มิกกี้"]) {
     const result = parseImportedBookingChat(twoCatBooking.replace("น้องโอ๊ะ/อุง", names));
     assert.equal(result.success, false, names);
   }

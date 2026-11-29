@@ -59,7 +59,7 @@ export async function deletePet(petId: string) {
       supabase
         .from("bookings")
         .select("*", { count: "exact", head: true })
-        .eq("secondary_pet_id", petId)
+        .or(`secondary_pet_id.eq.${petId},third_pet_id.eq.${petId},fourth_pet_id.eq.${petId},fifth_pet_id.eq.${petId}`)
         .in("status", ["pending", "confirmed", "in_progress"])
     ]);
 

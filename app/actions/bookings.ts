@@ -100,6 +100,8 @@ export async function createBooking(formData: FormData) {
   const customerMode = String(formData.get("customerMode") ?? "existing");
   let customerId = String(formData.get("customerId") ?? "").trim();
   let petId = String(formData.get("petId") ?? "").trim();
+  let additionalPetIds = formData.getAll("additionalPetId").map(String).map((id) => id.trim()).filter(Boolean);
+  if (additionalPetIds.length > 3) throw new Error("รองรับสูงสุด 5 ตัวต่อบิล");
   let secondaryPetId = String(formData.get("secondaryPetId") ?? "").trim();
   const roomId = String(formData.get("roomId") ?? "");
   const serviceId = String(formData.get("serviceId") ?? "");
@@ -208,7 +210,8 @@ export async function createBooking(formData: FormData) {
     const resolvedPetIds = await resolveNamedBookingPets([
       { name: petName, species: petSpecies, breed: petBreed || undefined, weight_kg: petWeightKg ?? undefined,
         temperament_note: petTemperamentNote || undefined, allergy_note: petAllergyNote || undefined },
-      ...(secondaryPetName ? [{ name: secondaryPetName, species: petSpecies }] : [])
+      ...(secondaryPetName ? [{ name: secondaryPetName, species: petSpecies }] : []),
+      ...formData.getAll("newAdditionalPetName").map(String).map((name) => ({ name: name.trim(), species: petSpecies }))
     ], {
       async find(name) {
         const { data, error } = await supabase.from("pets").select("id").eq("customer_id", customerId).eq("name", name).eq("is_active", true).maybeSingle();
@@ -227,6 +230,7 @@ export async function createBooking(formData: FormData) {
     });
     petId = resolvedPetIds[0];
     secondaryPetId = resolvedPetIds[1] ?? "";
+    additionalPetIds = resolvedPetIds.slice(2);
   }
 
   if (!customerId || !petId) {
@@ -299,6 +303,7 @@ export async function createBooking(formData: FormData) {
       customerId,
       petId,
       secondaryPetId: secondaryPetId || null,
+      additionalPetIds,
       roomId: roomId || null,
       startAt: startAtIso,
       endAt: endAtIso,
@@ -307,7 +312,7 @@ export async function createBooking(formData: FormData) {
       items,
       actorUserId: currentUser.id,
       performedById: bookingType === "grooming" ? performedById || null : null,
-      groomingAllocation: bookingType === "grooming" ? remapDraftGroomingPets(parseGroomingAllocation(formData.get("groomingAllocation")), [petId, secondaryPetId].filter(Boolean)) : null,
+      groomingAllocation: bookingType === "grooming" ? remapDraftGroomingPets(parseGroomingAllocation(formData.get("groomingAllocation")), [petId, secondaryPetId, ...additionalPetIds].filter(Boolean)) : null,
       secondaryPerformedById: bookingType === "grooming" ? secondaryPerformedById || null : null
     });
 

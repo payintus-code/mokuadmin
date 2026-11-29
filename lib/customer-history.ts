@@ -16,6 +16,9 @@ function mapHistoryItem(booking: {
   total_amount: number | string;
   pets?: { name?: string } | Array<{ name?: string }> | null;
   secondary_pets?: { name?: string } | Array<{ name?: string }> | null;
+  third_pets?: { name?: string } | Array<{ name?: string }> | null;
+  fourth_pets?: { name?: string } | Array<{ name?: string }> | null;
+  fifth_pets?: { name?: string } | Array<{ name?: string }> | null;
   rooms?: { name?: string } | Array<{ name?: string }> | null;
   booking_payments?:
     | { status?: PaymentStatus; amount?: number | string | null }
@@ -29,6 +32,9 @@ function mapHistoryItem(booking: {
 }): CustomerHistoryBookingItem {
   const primaryPet = toSingle(booking.pets);
   const secondaryPet = toSingle(booking.secondary_pets);
+  const thirdPet = toSingle(booking.third_pets);
+  const fourthPet = toSingle(booking.fourth_pets);
+  const fifthPet = toSingle(booking.fifth_pets);
   const room = toSingle(booking.rooms);
   const payment = toSingle(booking.booking_payments) as BookingPayment | null;
 
@@ -44,7 +50,7 @@ function mapHistoryItem(booking: {
     }),
     start_at: booking.start_at,
     end_at: booking.end_at,
-    pet_name: [primaryPet?.name, secondaryPet?.name].filter((name): name is string => Boolean(name)).join(", ") || "-",
+    pet_name: [primaryPet?.name, secondaryPet?.name, thirdPet?.name, fourthPet?.name, fifthPet?.name].filter((name): name is string => Boolean(name)).join(", ") || "-",
     room_name: room?.name ?? null,
     services_summary:
       booking.booking_items
@@ -80,6 +86,9 @@ export async function getCustomerHistory(customerId: string): Promise<CustomerHi
           total_amount,
           pets!bookings_pet_id_fkey(name),
           secondary_pets:pets!bookings_secondary_pet_id_fkey(name),
+          third_pets:pets!bookings_third_pet_id_fkey(name),
+          fourth_pets:pets!bookings_fourth_pet_id_fkey(name),
+          fifth_pets:pets!bookings_fifth_pet_id_fkey(name),
           rooms(name),
           booking_items(services(name)),
           booking_payments(status, amount)

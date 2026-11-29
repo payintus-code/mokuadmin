@@ -26,7 +26,7 @@ test("two existing pets never create a combined-name record", async () => {
 });
 
 test("invalid combined or duplicate names fail before touching pet records", async () => {
-  for (const names of [["น้องโอ๊ะ/อุง"], ["น้องโอ๊ะ", "น้องโอ๊ะ"], ["น้องโอ๊ะ", "อุง", "โมจิ"]]) {
+  for (const names of [["น้องโอ๊ะ/อุง"], ["น้องโอ๊ะ", "น้องโอ๊ะ"], ["น้องโอ๊ะ", "อุง", "โมจิ", "ลูน่า", "มะลิ", "มิกกี้"]]) {
     await assert.rejects(() => resolveNamedBookingPets(names.map((name) => ({ name, species: "cat" })), {
       async find() { assert.fail("Validation must run first"); },
       async create() { assert.fail("Validation must run first"); }, async update() { assert.fail("Validation must run first"); }

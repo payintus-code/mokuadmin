@@ -51,7 +51,7 @@ function normalizeLineEndings(value: string) {
 export function splitImportedPetNames(value: string): string[] {
   const names = value.split(/[\/／]/).map((name) => name.trim());
   if (names.some((name) => !name)) throw new Error("กรุณาระบุชื่อน้องให้ครบทั้งก่อนและหลังเครื่องหมาย /");
-  if (names.length > 2) throw new Error("ระบบรองรับสัตว์เลี้ยงสูงสุด 2 ตัวต่อบิล กรุณาแยกคิวสำหรับตัวที่เหลือ");
+  if (names.length > 5) throw new Error("ระบบรองรับสัตว์เลี้ยงสูงสุด 5 ตัวต่อบิล กรุณาแยกคิวสำหรับตัวที่เหลือ");
   if (new Set(names.map((name) => name.toLowerCase())).size !== names.length) throw new Error("ชื่อน้องซ้ำกัน กรุณาตรวจสอบชื่อแต่ละตัวก่อนนำเข้า");
   return names;
 }

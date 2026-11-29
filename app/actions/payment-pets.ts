@@ -12,11 +12,11 @@ export async function updatePaymentBookingPets(input: { bookingId: string; expec
   const drafts = parsePaymentPetDrafts(input.pets);
   const supabase = createAdminClient();
   const { data: booking, error } = await supabase.from("bookings")
-    .select("id, customer_id, booking_type, pet_id, secondary_pet_id, status, start_at, end_at, total_amount, grooming_allocation, updated_at")
+    .select("id, customer_id, booking_type, pet_id, secondary_pet_id, third_pet_id, fourth_pet_id, fifth_pet_id, status, start_at, end_at, total_amount, grooming_allocation, updated_at")
     .eq("id", input.bookingId).single();
   if (error || !booking) throw new Error("ไม่พบข้อมูลบิล");
   if (booking.booking_type !== "grooming") throw new Error("จัดการผู้ทำรายตัวได้เฉพาะบิลอาบน้ำ / ตัดขน");
-  const previousIds = [booking.pet_id, booking.secondary_pet_id].filter((id): id is string => Boolean(id));
+  const previousIds = [booking.pet_id, booking.secondary_pet_id, booking.third_pet_id, booking.fourth_pet_id, booking.fifth_pet_id].filter((id): id is string => Boolean(id));
   if (!Array.isArray(input.expectedPetIds) || input.expectedPetIds.length !== previousIds.length || previousIds.some((id, index) => input.expectedPetIds[index] !== id)) {
     throw new Error("รายชื่อในบิลถูกแก้ไขแล้ว กรุณาโหลดหน้าใหม่ก่อนบันทึก");
   }
@@ -36,7 +36,7 @@ export async function updatePaymentBookingPets(input: { bookingId: string; expec
   const allocation = remapPaymentPetAllocation(parseGroomingAllocation(booking.grooming_allocation), previousIds, nextIds);
   validatePetGroomingAllocation(allocation, nextIds, Number(booking.total_amount));
   const { data: updated, error: updateError } = await supabase.from("bookings").update({
-    pet_id: nextIds[0], secondary_pet_id: nextIds[1] ?? null, grooming_allocation: allocation
+    pet_id: nextIds[0], secondary_pet_id: nextIds[1] ?? null, third_pet_id: nextIds[2] ?? null, fourth_pet_id: nextIds[3] ?? null, fifth_pet_id: nextIds[4] ?? null, grooming_allocation: allocation
   }).eq("id", booking.id).eq("updated_at", booking.updated_at).select("id").maybeSingle();
   if (updateError) throw new Error("ไม่สามารถบันทึกรายชื่อในบิลได้ กรุณาลองอีกครั้ง");
   if (!updated) throw new Error("บิลถูกแก้ไขระหว่างบันทึก กรุณาโหลดหน้าใหม่และตรวจข้อมูลอีกครั้ง");

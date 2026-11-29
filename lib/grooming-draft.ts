@@ -11,6 +11,9 @@ export type GroomingOverlapRow = {
   booking_no: string;
   pet_id: string;
   secondary_pet_id: string | null;
+  third_pet_id?: string | null;
+  fourth_pet_id?: string | null;
+  fifth_pet_id?: string | null;
   pet_names: string;
 };
 
@@ -20,7 +23,7 @@ export function evaluateGroomingDraftAvailability(input: {
   capacity: number;
 }): GroomingDraftAvailability {
   const samePetConflict = input.overlappingBookings.find((booking) =>
-    input.petIds.some((petId) => booking.pet_id === petId || booking.secondary_pet_id === petId)
+    input.petIds.some((petId) => booking.pet_id === petId || [booking.secondary_pet_id, booking.third_pet_id, booking.fourth_pet_id, booking.fifth_pet_id].includes(petId))
   );
 
   if (samePetConflict) {

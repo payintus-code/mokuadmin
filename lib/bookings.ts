@@ -29,6 +29,7 @@ export type CreateBookingInput = {
   customerId: string;
   petId: string;
   secondaryPetId?: string | null;
+  additionalPetIds?: string[];
   roomId?: string | null;
   startAt: string;
   endAt: string;
@@ -60,6 +61,7 @@ export type BookingRepeatDraft = {
   };
   petId: string;
   secondaryPetId: string | null;
+  additionalPetIds: string[];
   pets: Pet[];
   serviceId: string;
   totalAmount: number;
@@ -109,6 +111,9 @@ function mapBookingToScheduleItem(booking: {
   customers?: { id?: string; full_name?: string; phone?: string | null } | Array<{ id?: string; full_name?: string; phone?: string | null }> | null;
   pets?: { name?: string } | Array<{ name?: string }> | null;
   secondary_pets?: { name?: string } | Array<{ name?: string }> | null;
+  third_pets?: { name?: string } | Array<{ name?: string }> | null;
+  fourth_pets?: { name?: string } | Array<{ name?: string }> | null;
+  fifth_pets?: { name?: string } | Array<{ name?: string }> | null;
   rooms?: { name?: string } | Array<{ name?: string }> | null;
   booking_payments?:
     | { status?: DailyScheduleItem["payment_status"]; amount?: number | string | null }
@@ -123,6 +128,9 @@ function mapBookingToScheduleItem(booking: {
   const customer = toSingle(booking.customers);
   const pet = toSingle(booking.pets);
   const secondaryPet = toSingle(booking.secondary_pets);
+  const thirdPet = toSingle(booking.third_pets);
+  const fourthPet = toSingle(booking.fourth_pets);
+  const fifthPet = toSingle(booking.fifth_pets);
   const room = toSingle(booking.rooms);
   const payment = toSingle(booking.booking_payments);
   const paymentStatus = resolvePaymentStatus({
@@ -142,7 +150,7 @@ function mapBookingToScheduleItem(booking: {
     customer_id: customer?.id,
     customer_name: customer?.full_name ?? "-",
     customer_phone: customer?.phone ?? null,
-    pet_name: [pet?.name, secondaryPet?.name].filter((name): name is string => Boolean(name)).join(", ") || "-",
+    pet_name: [pet?.name, secondaryPet?.name, thirdPet?.name, fourthPet?.name, fifthPet?.name].filter((name): name is string => Boolean(name)).join(", ") || "-",
     room_name: room?.name ?? null,
     services_summary:
       booking.booking_items
@@ -219,6 +227,9 @@ export async function getScheduleByStatus(status: BookingStatus): Promise<DailyS
         customers!inner(id, full_name, phone),
         pets!bookings_pet_id_fkey!inner(name),
         secondary_pets:pets!bookings_secondary_pet_id_fkey(name),
+        third_pets:pets!bookings_third_pet_id_fkey(name),
+        fourth_pets:pets!bookings_fourth_pet_id_fkey(name),
+        fifth_pets:pets!bookings_fifth_pet_id_fkey(name),
         rooms(name),
         booking_items(services(name))
       `
@@ -257,6 +268,9 @@ export async function getScheduleInRange(startAt: string, endAtExclusive: string
         customers!inner(id, full_name, phone),
         pets!bookings_pet_id_fkey!inner(name),
         secondary_pets:pets!bookings_secondary_pet_id_fkey(name),
+        third_pets:pets!bookings_third_pet_id_fkey(name),
+        fourth_pets:pets!bookings_fourth_pet_id_fkey(name),
+        fifth_pets:pets!bookings_fifth_pet_id_fkey(name),
         rooms(name),
         booking_items(services(name))
       `
@@ -328,6 +342,9 @@ export async function getBookingDetail(bookingId: string): Promise<BookingDetail
         customers!inner(id, full_name, phone),
         pets!bookings_pet_id_fkey!inner(id, name),
         secondary_pets:pets!bookings_secondary_pet_id_fkey(id, name),
+        third_pets:pets!bookings_third_pet_id_fkey(id, name),
+        fourth_pets:pets!bookings_fourth_pet_id_fkey(id, name),
+        fifth_pets:pets!bookings_fifth_pet_id_fkey(id, name),
         rooms(name),
         booking_items(services(name)),
         performer:app_users!bookings_performed_by_fkey(full_name),
@@ -345,6 +362,9 @@ export async function getBookingDetail(bookingId: string): Promise<BookingDetail
   const customer = toSingle(data.customers);
   const primaryPet = toSingle(data.pets);
   const secondaryPet = toSingle(data.secondary_pets);
+  const thirdPet = toSingle(data.third_pets);
+  const fourthPet = toSingle(data.fourth_pets);
+  const fifthPet = toSingle(data.fifth_pets);
   const room = toSingle(data.rooms);
   const payment = toSingle(data.booking_payments) as BookingPayment | null;
   const performer = toSingle(data.performer);
@@ -356,7 +376,7 @@ export async function getBookingDetail(bookingId: string): Promise<BookingDetail
 
   return {
     booking_id: data.id,
-    pets: [primaryPet, secondaryPet].filter((pet): pet is NonNullable<typeof pet> => Boolean(pet)).map((pet) => ({ id: pet.id, name: pet.name })),
+    pets: [primaryPet, secondaryPet, thirdPet, fourthPet, fifthPet].filter((pet): pet is NonNullable<typeof pet> => Boolean(pet)).map((pet) => ({ id: pet.id, name: pet.name })),
     booking_no: data.booking_no,
     booking_type: data.booking_type as BookingType,
     status: data.status as BookingStatus,
@@ -366,7 +386,7 @@ export async function getBookingDetail(bookingId: string): Promise<BookingDetail
     customer_id: customer?.id,
     customer_name: customer?.full_name ?? "-",
     customer_phone: customer?.phone ?? "-",
-    pet_name: [primaryPet?.name, secondaryPet?.name].filter((name): name is string => Boolean(name)).join(", ") || "-",
+    pet_name: [primaryPet?.name, secondaryPet?.name, thirdPet?.name, fourthPet?.name, fifthPet?.name].filter((name): name is string => Boolean(name)).join(", ") || "-",
     room_name: room?.name ?? null,
     services_summary:
       data.booking_items
@@ -394,12 +414,15 @@ export async function getBookingRepeatDraft(bookingId: string): Promise<BookingR
         booking_type,
         customer_id,
         pet_id,
-        secondary_pet_id,
+        secondary_pet_id, third_pet_id, fourth_pet_id, fifth_pet_id,
         total_amount,
         note,
         customers!inner(id, full_name, phone, facebook_name, note),
         pets!bookings_pet_id_fkey(id, customer_id, name, species, breed, weight_kg),
         secondary_pets:pets!bookings_secondary_pet_id_fkey(id, customer_id, name, species, breed, weight_kg),
+        third_pets:pets!bookings_third_pet_id_fkey(id, customer_id, name, species, breed, weight_kg),
+        fourth_pets:pets!bookings_fourth_pet_id_fkey(id, customer_id, name, species, breed, weight_kg),
+        fifth_pets:pets!bookings_fifth_pet_id_fkey(id, customer_id, name, species, breed, weight_kg),
         booking_items(service_id)
       `
     )
@@ -417,6 +440,9 @@ export async function getBookingRepeatDraft(bookingId: string): Promise<BookingR
   const customer = toSingle(data.customers);
   const primaryPet = toSingle(data.pets);
   const secondaryPet = toSingle(data.secondary_pets);
+  const thirdPet = toSingle(data.third_pets);
+  const fourthPet = toSingle(data.fourth_pets);
+  const fifthPet = toSingle(data.fifth_pets);
   const firstItem = data.booking_items?.[0];
 
   if (!customer) {
@@ -434,7 +460,8 @@ export async function getBookingRepeatDraft(bookingId: string): Promise<BookingR
     },
     petId: data.pet_id,
     secondaryPetId: data.secondary_pet_id,
-    pets: [primaryPet, secondaryPet].filter((pet): pet is Pet => Boolean(pet)),
+    additionalPetIds: [data.third_pet_id, data.fourth_pet_id, data.fifth_pet_id].filter((id): id is string => Boolean(id)),
+    pets: [primaryPet, secondaryPet, thirdPet, fourthPet, fifthPet].filter((pet): pet is Pet => Boolean(pet)),
     serviceId: firstItem?.service_id ?? "",
     totalAmount: Number(data.total_amount ?? 0),
     note: data.note ?? ""
@@ -473,9 +500,12 @@ export async function checkGroomingDraftAvailability(
       `
         booking_no,
         pet_id,
-        secondary_pet_id,
+        secondary_pet_id, third_pet_id, fourth_pet_id, fifth_pet_id,
         pets!bookings_pet_id_fkey(name),
-        secondary_pets:pets!bookings_secondary_pet_id_fkey(name)
+        secondary_pets:pets!bookings_secondary_pet_id_fkey(name),
+        third_pets:pets!bookings_third_pet_id_fkey(name),
+        fourth_pets:pets!bookings_fourth_pet_id_fkey(name),
+        fifth_pets:pets!bookings_fifth_pet_id_fkey(name)
       `
     )
     .eq("booking_type", "grooming")
@@ -496,12 +526,15 @@ export async function checkGroomingDraftAvailability(
   const items: GroomingOverlapRow[] = (data ?? []).map((booking) => {
     const primaryPet = toSingle(booking.pets);
     const secondaryPet = toSingle(booking.secondary_pets);
+    const thirdPet = toSingle(booking.third_pets);
+    const fourthPet = toSingle(booking.fourth_pets);
+    const fifthPet = toSingle(booking.fifth_pets);
 
     return {
       booking_no: booking.booking_no,
       pet_id: booking.pet_id,
-      secondary_pet_id: booking.secondary_pet_id,
-      pet_names: [primaryPet?.name, secondaryPet?.name].filter((name): name is string => Boolean(name)).join(", ") || "-"
+      secondary_pet_id: booking.secondary_pet_id, third_pet_id: booking.third_pet_id, fourth_pet_id: booking.fourth_pet_id, fifth_pet_id: booking.fifth_pet_id,
+      pet_names: [primaryPet?.name, secondaryPet?.name, thirdPet?.name, fourthPet?.name, fifthPet?.name].filter((name): name is string => Boolean(name)).join(", ") || "-"
     };
   });
 
@@ -519,19 +552,22 @@ export async function createBookingRecord(input: CreateBookingInput): Promise<st
   if (allocation && input.bookingType !== "grooming") throw new Error("ขั้นตอนการทำงานใช้ได้เฉพาะบริการอาบน้ำตัดขน");
 
   const supabase = createAdminClient();
-  const petIds = [input.petId, input.secondaryPetId].filter((value): value is string => Boolean(value));
+  const petIds = [input.petId, input.secondaryPetId, ...(input.additionalPetIds ?? [])].filter((value): value is string => Boolean(value));
   validatePetGroomingAllocation(allocation, petIds, input.totalAmount);
   await validateGroomingStaffAllocation(allocation);
 
-  if (new Set(petIds).size !== petIds.length) {
+  if (petIds.length > 5 || new Set(petIds).size !== petIds.length) {
     throw new Error("กรุณาเลือกสัตว์เลี้ยงคนละตัว");
   }
 
-  const { data: bookingId, error } = await supabase.rpc("create_booking_atomic", {
+  const { data: bookingId, error } = await supabase.rpc("create_booking_five_pets", {
     p_booking_type: input.bookingType,
     p_customer_id: input.customerId,
     p_pet_id: input.petId,
     p_secondary_pet_id: input.secondaryPetId ?? null,
+    p_third_pet_id: input.additionalPetIds?.[0] ?? null,
+    p_fourth_pet_id: input.additionalPetIds?.[1] ?? null,
+    p_fifth_pet_id: input.additionalPetIds?.[2] ?? null,
     p_room_id: input.roomId ?? null,
     p_start_at: input.startAt,
     p_end_at: input.endAt,
@@ -615,7 +651,7 @@ export async function updateBookingRecord(
     await Promise.all([
       supabase
         .from("bookings")
-        .select("booking_type, status, pet_id, secondary_pet_id, room_id, start_at, end_at, total_amount, performed_by, secondary_performed_by, grooming_allocation")
+        .select("booking_type, status, pet_id, secondary_pet_id, third_pet_id, fourth_pet_id, fifth_pet_id, room_id, start_at, end_at, total_amount, performed_by, secondary_performed_by, grooming_allocation")
         .eq("id", bookingId)
         .single(),
       supabase
@@ -675,7 +711,7 @@ export async function updateBookingRecord(
   ) {
     const availability = await checkGroomingDraftAvailability(
       supabase,
-      [existingBooking.pet_id, existingBooking.secondary_pet_id].filter(
+      [existingBooking.pet_id, existingBooking.secondary_pet_id, existingBooking.third_pet_id, existingBooking.fourth_pet_id, existingBooking.fifth_pet_id].filter(
         (petId): petId is string => Boolean(petId)
       ),
       effectiveStartAt,
@@ -689,7 +725,7 @@ export async function updateBookingRecord(
   }
 
   if (allocation && existingBooking.booking_type !== "grooming") throw new Error("ขั้นตอนการทำงานใช้ได้เฉพาะบริการอาบน้ำตัดขน");
-  validatePetGroomingAllocation(allocation, [existingBooking.pet_id, existingBooking.secondary_pet_id].filter((id): id is string => Boolean(id)), input.totalAmount ?? Number(existingBooking.total_amount));
+  validatePetGroomingAllocation(allocation, [existingBooking.pet_id, existingBooking.secondary_pet_id, existingBooking.third_pet_id, existingBooking.fourth_pet_id, existingBooking.fifth_pet_id].filter((id): id is string => Boolean(id)), input.totalAmount ?? Number(existingBooking.total_amount));
   await validateGroomingStaffAllocation(allocation, parseGroomingAllocation(existingBooking.grooming_allocation), [existingBooking.performed_by, existingBooking.secondary_performed_by]);
   const patch: Record<string, unknown> = {};
   if (input.groomingAllocation !== undefined) patch.grooming_allocation = allocation;

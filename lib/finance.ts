@@ -74,7 +74,10 @@ export async function getCashTransactionsByRange(
         note,
         bookings!cash_transactions_booking_id_fkey(
           pets!bookings_pet_id_fkey(name),
-          secondary_pets:pets!bookings_secondary_pet_id_fkey(name)
+          secondary_pets:pets!bookings_secondary_pet_id_fkey(name),
+          third_pets:pets!bookings_third_pet_id_fkey(name),
+          fourth_pets:pets!bookings_fourth_pet_id_fkey(name),
+          fifth_pets:pets!bookings_fifth_pet_id_fkey(name)
         )
       `
     )
@@ -104,16 +107,25 @@ export async function getCashTransactionsByRange(
         | {
             pets?: { name?: string } | { name?: string }[] | null;
             secondary_pets?: { name?: string } | { name?: string }[] | null;
+            third_pets?: { name?: string } | { name?: string }[] | null;
+            fourth_pets?: { name?: string } | { name?: string }[] | null;
+            fifth_pets?: { name?: string } | { name?: string }[] | null;
           }
         | {
             pets?: { name?: string } | { name?: string }[] | null;
             secondary_pets?: { name?: string } | { name?: string }[] | null;
+            third_pets?: { name?: string } | { name?: string }[] | null;
+            fourth_pets?: { name?: string } | { name?: string }[] | null;
+            fifth_pets?: { name?: string } | { name?: string }[] | null;
           }[]
         | null
         | undefined
     );
     const primaryPet = toSingle(booking?.pets);
     const secondaryPet = toSingle(booking?.secondary_pets);
+    const thirdPet = toSingle(booking?.third_pets);
+    const fourthPet = toSingle(booking?.fourth_pets);
+    const fifthPet = toSingle(booking?.fifth_pets);
 
     return {
       id: row.id,
@@ -122,7 +134,7 @@ export async function getCashTransactionsByRange(
       booking_id: row.booking_id,
       customer_id: row.customer_id,
       title: row.title,
-      pet_name: [primaryPet?.name, secondaryPet?.name].filter((name): name is string => Boolean(name)).join(", ") || null,
+      pet_name: [primaryPet?.name, secondaryPet?.name, thirdPet?.name, fourthPet?.name, fifthPet?.name].filter((name): name is string => Boolean(name)).join(", ") || null,
       amount: Number(row.amount ?? 0),
       payment_method: row.payment_method,
       transaction_date: row.transaction_date,

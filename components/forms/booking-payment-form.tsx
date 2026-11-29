@@ -1,7 +1,7 @@
 "use client";
 
 import Image from "next/image";
-import type { GroomingAllocation } from "@/lib/grooming-allocation";
+import { isPerPetAllocation, type GroomingAllocation } from "@/lib/grooming-allocation";
 import { BookingStaffFields } from "@/components/forms/booking-staff-fields";
 import Link from "next/link";
 import { useEffect, useState } from "react";
@@ -127,9 +127,10 @@ export function BookingPaymentForm({
   const [performedById, setPerformedById] = useState(initialPerformedById ?? "");
   const [secondaryPerformedById, setSecondaryPerformedById] = useState(initialSecondaryPerformedById ?? "");
   const [totalAmountValue, setTotalAmountValue] = useState(formatMoneyInput(totalAmount));
-  const staffField = (billTotal: number) => bookingType === "grooming" ? (
+  const staffField = (billTotal: number, autoTotal = true) => bookingType === "grooming" ? (
     <BookingStaffFields groomingAllocation={groomingAllocation} primaryId={performedById} secondaryId={secondaryPerformedById}
       pets={pets} totalAmount={billTotal}
+      onTotalAmountChange={autoTotal && !(payment?.status === "paid" && payment.receipt_no) ? (amount) => setTotalAmountValue(formatMoneyInput(amount)) : undefined}
       onPrimaryChange={setPerformedById} onSecondaryChange={setSecondaryPerformedById} staffOptions={staffOptions}
       savedStaff={[...savedGroomingStaff, { id: initialPerformedById, name: performedByName }, { id: initialSecondaryPerformedById, name: secondaryPerformedByName }]} />
   ) : null;
@@ -218,6 +219,7 @@ export function BookingPaymentForm({
               min="0"
               step="0.01"
               value={totalAmountValue}
+              readOnly={bookingType === "grooming" && (pets.length > 1 || Boolean(groomingAllocation && isPerPetAllocation(groomingAllocation)))}
               onChange={(event) => setTotalAmountValue(event.target.value)}
               required
             />
@@ -325,7 +327,7 @@ export function BookingPaymentForm({
 
           <form action={updateRecordedPayment} className="stack">
             <input type="hidden" name="bookingId" value={bookingId} />
-            {staffField(totalAmount)}
+            {staffField(totalAmount, false)}
 
             <label className="label">
               ยอดที่บันทึกไว้

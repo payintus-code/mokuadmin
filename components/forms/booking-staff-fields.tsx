@@ -10,7 +10,7 @@ export type GroomingPetOption = { id: string; name: string };
 
 export function BookingStaffFields({
   primaryId, secondaryId, onPrimaryChange, onSecondaryChange, staffOptions, savedStaff = [], required = false, disabled = false, groomingAllocation = null,
-  pets = [], totalAmount = 0, allocationInputName = "groomingAllocation", fieldPrefix = "", onAllocationChange, defaultWholeService = false
+  pets = [], totalAmount = 0, allocationInputName = "groomingAllocation", fieldPrefix = "", onAllocationChange, defaultWholeService = false, onTotalAmountChange
 }: {
   primaryId: string;
   secondaryId: string;
@@ -23,6 +23,7 @@ export function BookingStaffFields({
   groomingAllocation?: GroomingAllocation | null;
   pets?: GroomingPetOption[];
   totalAmount?: number;
+  onTotalAmountChange?: (amount: number) => void;
   allocationInputName?: string;
   fieldPrefix?: string;
   onAllocationChange?: (value: GroomingStageAllocation | null) => void;
@@ -30,7 +31,7 @@ export function BookingStaffFields({
 }) {
   if (pets.length > 1 || (groomingAllocation && isPerPetAllocation(groomingAllocation) && pets.length > 0)) {
     return <PerPetStaffFields key={pets.map((pet) => pet.id).join(":")} pets={pets} totalAmount={totalAmount} staffOptions={staffOptions} savedStaff={savedStaff}
-      initial={groomingAllocation} primaryId={primaryId} secondaryId={secondaryId} disabled={disabled} onPrimaryChange={onPrimaryChange} onSecondaryChange={onSecondaryChange} />;
+      initial={groomingAllocation} primaryId={primaryId} secondaryId={secondaryId} disabled={disabled} onPrimaryChange={onPrimaryChange} onSecondaryChange={onSecondaryChange} onTotalAmountChange={onTotalAmountChange} />;
   }
   const options = [...staffOptions.map((person) => ({ id: person.id, name: person.full_name }))];
   for (const person of savedStaff) {
@@ -125,10 +126,11 @@ function GroomingStageFields({ primaryId, secondaryId, initial, options, require
 
 type PetDraft = { amount: string; primaryId: string; secondaryId: string; allocation: GroomingStageAllocation | null; savedWholeService: boolean };
 
-function PerPetStaffFields({ pets, totalAmount, staffOptions, savedStaff, initial, primaryId, secondaryId, disabled, onPrimaryChange, onSecondaryChange }: {
+function PerPetStaffFields({ pets, totalAmount, staffOptions, savedStaff, initial, primaryId, secondaryId, disabled, onPrimaryChange, onSecondaryChange, onTotalAmountChange }: {
   pets: GroomingPetOption[]; totalAmount: number; staffOptions: StaffOption[]; savedStaff: SavedStaff[];
   initial: GroomingAllocation | null; primaryId: string; secondaryId: string; disabled: boolean;
   onPrimaryChange: (value: string) => void; onSecondaryChange: (value: string) => void;
+  onTotalAmountChange?: (amount: number) => void;
 }) {
   const panelGroupId = useId();
   const [activeId, setActiveId] = useState(pets[0].id);
@@ -146,6 +148,11 @@ function PerPetStaffFields({ pets, totalAmount, staffOptions, savedStaff, initia
   const firstSecondaryId = drafts[pets[0].id].secondaryId;
   useEffect(() => { onPrimaryChange(firstPrimaryId); onSecondaryChange(firstSecondaryId); }, [firstPrimaryId, firstSecondaryId, onPrimaryChange, onSecondaryChange]);
   const sum = pets.reduce((total, pet) => total + Number(drafts[pet.id].amount || 0), 0);
+  function changePrice(id: string, amount: string) {
+    updateDraft(id, { amount });
+    const nextTotal = pets.reduce((total, pet) => total + Number(pet.id === id ? amount : drafts[pet.id].amount || 0), 0);
+    if (Number.isFinite(nextTotal) && nextTotal >= 0) onTotalAmountChange?.(nextTotal);
+  }
   const completePrices = pets.every((pet) => drafts[pet.id].amount.trim() !== "" && Number(drafts[pet.id].amount) >= 0);
   const matches = completePrices && Math.abs(sum - totalAmount) < 0.0001;
   const allocation = { version: 2, pets: pets.map((pet) => ({ petId: pet.id, amount: Number(drafts[pet.id].amount),
@@ -167,26 +174,27 @@ function PerPetStaffFields({ pets, totalAmount, staffOptions, savedStaff, initia
       </button>)}
     </div>
     {pets.map((pet) => <div key={pet.id} id={`${panelGroupId}-${pet.id}`} data-pet-id={pet.id} hidden={activeId !== pet.id}>
-      <PetStaffPanel pet={pet} draft={drafts[pet.id]} updateDraft={updateDraft} staffOptions={staffOptions} savedStaff={savedStaff} disabled={disabled}
+      <PetStaffPanel pet={pet} draft={drafts[pet.id]} updateDraft={updateDraft} onPriceChange={changePrice} staffOptions={staffOptions} savedStaff={savedStaff} disabled={disabled}
         priceError={activeId === pet.id && completePrices && !matches ? "ยอดบริการรายตัวรวมกันต้องเท่ากับยอดรวมของบิล" : ""} />
     </div>)}
     <div className={`grooming-bill-summary ${matches ? "is-balanced" : ""}`} aria-live="polite">
       <div><span>รวมบริการ {pets.length} ตัว</span><strong>{formatBaht(sum)}</strong></div>
       <div><span>ยอดบิล</span><strong>{formatBaht(totalAmount)}</strong></div>
-      <p>{matches ? "ยอดรายตัวตรงกับยอดบิลแล้ว" : !completePrices ? "กรอกราคาบริการให้ครบทุกตัว" : `ยอดรายตัวยัง${sum < totalAmount ? "ขาด" : "เกิน"} ${formatBaht(Math.abs(totalAmount - sum))}`}</p>
+      <p>{!completePrices ? "กรอกราคาบริการให้ครบทุกตัว" : matches ? onTotalAmountChange ? "รวมยอดบิลจากราคาทุกตัวให้อัตโนมัติ" : "ยอดรายตัวตรงกับยอดบิลแล้ว" : `ยอดรายตัวยัง${sum < totalAmount ? "ขาด" : "เกิน"} ${formatBaht(Math.abs(totalAmount - sum))}`}</p>
     </div>
   </div>;
 }
 
-function PetStaffPanel({ pet, draft, updateDraft, staffOptions, savedStaff, disabled, priceError }: {
+function PetStaffPanel({ pet, draft, updateDraft, onPriceChange, staffOptions, savedStaff, disabled, priceError }: {
   pet: GroomingPetOption; draft: PetDraft; updateDraft: (id: string, patch: Partial<PetDraft>) => void;
   staffOptions: StaffOption[]; savedStaff: SavedStaff[]; disabled: boolean; priceError: string;
+  onPriceChange: (id: string, amount: string) => void;
 }) {
   const onAllocationChange = useCallback((allocation: GroomingStageAllocation | null) => updateDraft(pet.id, { allocation }), [pet.id, updateDraft]);
   return <div className="grooming-pet-panel stack">
     <div className="grooming-pet-heading"><div><span className="grooming-help">กำลังระบุงานของ</span><h3>{pet.name}</h3></div>
       <label className="label">ราคาบริการ (บาท)<input ref={(input) => { input?.setCustomValidity(priceError); }} className="input" type="number" inputMode="numeric" min="0" step="1" required disabled={disabled}
-        aria-label={`ราคาบริการ ${pet.name}`} placeholder="กรอกราคาของตัวนี้" value={draft.amount} onChange={(event) => updateDraft(pet.id, { amount: event.target.value })} /></label>
+        aria-label={`ราคาบริการ ${pet.name}`} placeholder="กรอกราคาของตัวนี้" value={draft.amount} onChange={(event) => onPriceChange(pet.id, event.target.value)} /></label>
     </div>
     <BookingStaffFields primaryId={draft.primaryId} secondaryId={draft.secondaryId} onPrimaryChange={(value) => updateDraft(pet.id, { primaryId: value })}
       onSecondaryChange={(value) => updateDraft(pet.id, { secondaryId: value })} staffOptions={staffOptions} savedStaff={savedStaff} groomingAllocation={draft.allocation}

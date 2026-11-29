@@ -2,7 +2,7 @@
 
 import { useMemo, useState, useTransition, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
-import { parseGroomingAllocation, type GroomingAllocation } from "@/lib/grooming-allocation";
+import { isPerPetAllocation, parseGroomingAllocation, type GroomingAllocation } from "@/lib/grooming-allocation";
 import { BookingStaffFields } from "@/components/forms/booking-staff-fields";
 import { updateBooking } from "@/app/actions/bookings";
 import { useToast } from "@/components/ui/toast-provider";
@@ -215,7 +215,8 @@ export function BookingEditForm({
       <div className="grid-2">
         <label className="label">
           ยอดรวม (บาท)
-          <input className="input" type="number" inputMode="numeric" min={paidAmount} step="1" required value={totalAmount} onChange={(event) => setTotalAmount(event.target.value)} disabled={isPending || amountLocked} />
+          <input className="input" type="number" inputMode="numeric" min={paidAmount} step="1" required value={totalAmount} onChange={(event) => setTotalAmount(event.target.value)} disabled={isPending || amountLocked}
+            readOnly={bookingType === "grooming" && (pets.length > 1 || Boolean(groomingAllocation && isPerPetAllocation(groomingAllocation)))} />
           <span className="label-hint">
             {amountLocked
               ? "ชำระครบและออกใบเสร็จแล้ว จึงไม่สามารถแก้ยอดรวมได้"
@@ -233,6 +234,7 @@ export function BookingEditForm({
       {bookingType === "grooming" ? (
         <BookingStaffFields groomingAllocation={groomingAllocation} primaryId={performedById} secondaryId={secondaryPerformedById}
           pets={pets} totalAmount={Number(totalAmount)}
+          onTotalAmountChange={amountLocked ? undefined : (amount) => setTotalAmount(String(amount))}
           onPrimaryChange={setPerformedById} onSecondaryChange={setSecondaryPerformedById} staffOptions={staffOptions} disabled={isPending}
           savedStaff={[...savedGroomingStaff, { id: initialPerformedById, name: performedByName }, { id: initialSecondaryPerformedById, name: secondaryPerformedByName }]} />
       ) : null}

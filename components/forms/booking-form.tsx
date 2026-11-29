@@ -1498,6 +1498,7 @@ export function BookingForm({ initialCustomers, initialPets = [], rooms, service
             <BookingStaffFields primaryId={performedById} secondaryId={secondaryPerformedById}
               pets={customerMode === "existing" ? [resolvedPrimaryPet, showSecondaryPet ? resolvedSecondaryPet : null, ...(showSecondaryPet ? additionalPetIds.map((id) => availablePrimaryPets.find((pet) => pet.id === id)) : [])].filter((pet): pet is NonNullable<typeof pet> => Boolean(pet)).map((pet) => ({ id: pet.id, name: pet.name }))
                 : [{ id: DRAFT_PET_IDS[0], name: newPetName }, ...(showSecondaryPet ? [{ id: DRAFT_PET_IDS[1], name: newSecondaryPetName }, ...additionalPetNames.map((name, index) => ({ id: DRAFT_PET_IDS[index + 2], name }))] : [])].filter((pet) => pet.name.trim())} totalAmount={totalAmountNumber}
+              onTotalAmountChange={(amount) => setManualTotalAmount(String(amount))}
               onPrimaryChange={setPerformedById} onSecondaryChange={setSecondaryPerformedById} staffOptions={staffOptions} required />
 
             {groomingGuard.message ? (
@@ -1598,11 +1599,12 @@ export function BookingForm({ initialCustomers, initialPets = [], rooms, service
               className="input"
               inputMode="numeric"
               value={manualTotalAmount}
+              readOnly={isGrooming && selectedPetCount > 1}
               onChange={(event) => setManualTotalAmount(event.target.value.replace(/[^\d]/g, ""))}
               placeholder="0"
             />
             <p className="label-hint">
-              ปล่อยว่างได้ถ้ายังไม่สรุปยอด แต่ถ้าจะรับเงินควรระบุยอดรวมก่อน
+              {isGrooming && selectedPetCount > 1 ? "รวมอัตโนมัติจากราคาบริการของแต่ละตัว" : "ปล่อยว่างได้ถ้ายังไม่สรุปยอด แต่ถ้าจะรับเงินควรระบุยอดรวมก่อน"}
             </p>
           </label>
 

@@ -8,7 +8,8 @@ import { SetupNotice } from "@/components/ui/setup-notice";
 import { requireAdmin } from "@/lib/auth";
 import { hasSupabaseEnv } from "@/lib/env";
 import { formatBaht, formatDateInput } from "@/lib/format";
-import { getActiveCustomers, getCashTransactions, getFinanceSummary } from "@/lib/finance";
+import { lookupCustomers } from "@/lib/lookups";
+import { getCashTransactions, getFinanceSummary } from "@/lib/finance";
 
 export const dynamic = "force-dynamic";
 
@@ -54,7 +55,7 @@ export default async function FinancePage({
   const [summary, transactions, customers] = await Promise.all([
     getFinanceSummary(date),
     getCashTransactions(date),
-    getActiveCustomers()
+    lookupCustomers("", 25)
   ]);
 
   return (

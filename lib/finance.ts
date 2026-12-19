@@ -3,7 +3,7 @@ import { createClient } from "@/lib/supabase/server";
 import { calculateStaffCommission, calculateStaffCommissionWithSharedIncome } from "@/lib/commission";
 import { allocateGroomingIncome, parseGroomingAllocation } from "@/lib/grooming-allocation";
 import { splitStaffIncome } from "@/lib/booking-staff";
-import type { CashTransaction, Customer, PaymentMethod } from "@/types/database";
+import type { CashTransaction, PaymentMethod } from "@/types/database";
 
 type TransactionSummary = {
   income_total: number;
@@ -182,13 +182,20 @@ export async function getFinanceReportSummary(
 
 export async function getStaffCommissionReport(startDate: string, endDate: string): Promise<StaffCommissionReport> {
   const supabase = await createClient();
-  const { data: transactions, error } = await supabase
-    .from("cash_transactions")
-    .select("amount, bookings(performed_by, secondary_performed_by, grooming_allocation)")
-    .eq("transaction_type", "income")
-    .eq("category", "service_income")
-    .gte("transaction_date", startDate)
-    .lte("transaction_date", endDate);
+  const [{ data: transactions, error }, { data: staff, error: staffError }] = await Promise.all([
+    supabase
+      .from("cash_transactions")
+      .select("amount, bookings(performed_by, secondary_performed_by, grooming_allocation)")
+      .eq("transaction_type", "income")
+      .eq("category", "service_income")
+      .gte("transaction_date", startDate)
+      .lte("transaction_date", endDate),
+    supabase.from("app_users").select("id, full_name, is_active")
+  ]);
+
+  if (staffError) {
+    throw new Error(staffError.message);
+  }
 
   if (error) {
     throw new Error(error.message);
@@ -216,14 +223,6 @@ export async function getStaffCommissionReport(startDate: string, endDate: strin
   const assignedStaffIds = Array.from(totalsByStaffId.keys());
   const staffNames = new Map<string, string>();
   const activeStaffIds = new Set<string>();
-
-  const { data: staff, error: staffError } = await supabase
-    .from("app_users")
-    .select("id, full_name, is_active");
-
-  if (staffError) {
-    throw new Error(staffError.message);
-  }
 
   for (const person of staff ?? []) {
     staffNames.set(person.id, person.full_name);
@@ -369,21 +368,6 @@ export function groupTransactionsByDate(transactions: CashTransaction[]) {
     items,
     summary: summarizeTransactions(items)
   }));
-}
-
-export async function getActiveCustomers(): Promise<Customer[]> {
-  const supabase = await createClient();
-  const { data, error } = await supabase
-    .from("customers")
-    .select("id, full_name, phone, facebook_name, note")
-    .eq("is_active", true)
-    .order("full_name");
-
-  if (error) {
-    throw new Error(error.message);
-  }
-
-  return (data ?? []) as Customer[];
 }
 
 export async function getCashTransactionById(transactionId: string): Promise<Pick<CashTransaction, "id" | "booking_id"> | null> {

@@ -6,6 +6,7 @@ import { useFormStatus } from "react-dom";
 import { createCashTransaction } from "@/app/actions/finance";
 import { StickyFormActions } from "@/components/ui/sticky-form-actions";
 import { ToastActionForm } from "@/components/ui/toast-action-form";
+import { CustomerSelect } from "@/components/forms/customer-select";
 import type { Customer } from "@/types/database";
 
 function SubmitButton() {
@@ -130,17 +131,7 @@ export function FinanceEntryForm({
             </select>
           </label>
 
-          <label className="label">
-            ลูกค้า
-            <select className="select" name="customerId">
-              <option value="">ไม่ระบุ</option>
-              {customers.map((customer) => (
-                <option key={customer.id} value={customer.id}>
-                  {customer.full_name}
-                </option>
-              ))}
-            </select>
-          </label>
+          <CustomerSelect initialCustomers={customers} />
         </div>
 
         {!hideBookingField ? (

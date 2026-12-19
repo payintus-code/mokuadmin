@@ -5,7 +5,7 @@ import { SetupNotice } from "@/components/ui/setup-notice";
 import { requireAdmin } from "@/lib/auth";
 import { hasSupabaseEnv } from "@/lib/env";
 import { formatDateInput } from "@/lib/format";
-import { getActiveCustomers } from "@/lib/finance";
+import { lookupCustomers } from "@/lib/lookups";
 
 export const dynamic = "force-dynamic";
 
@@ -21,7 +21,7 @@ export default async function NewExpensePage() {
 
   await requireAdmin();
 
-  const customers = await getActiveCustomers();
+  const customers = await lookupCustomers("", 25);
 
   return (
     <main className="stack">

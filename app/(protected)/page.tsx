@@ -16,6 +16,6 @@ export default async function DashboardPage({ searchParams }: { searchParams?: P
   const initialOpen = params?.open === "unpaid" ? "unpaid" : null;
   return <main className="stack dashboard-page">
     <h1 className="dashboard-brand">Moku Pet Admin</h1>
-    <DashboardQueueAccordion counts={counts} day={day} initialOpen={initialOpen} />
+    <DashboardQueueAccordion key={crypto.randomUUID()} counts={counts} day={day} initialOpen={initialOpen} />
   </main>;
 }

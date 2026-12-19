@@ -12,6 +12,7 @@ import {
   CUSTOMER_PETS_DRAFT_STORAGE_KEY,
   type CustomerDraftPet
 } from "@/lib/customer-drafts";
+import { CustomerSelect } from "@/components/forms/customer-select";
 import type { Customer } from "@/types/database";
 
 function SubmitButton() {
@@ -197,17 +198,7 @@ export function PetForm({ customers, draftMode = false, returnTo = "/customers/n
 
   return (
     <ToastActionForm action={createPet} className="card stack">
-      <label className="label">
-        เจ้าของ
-        <select className="select" name="customerId" required>
-          <option value="">เลือกเจ้าของ</option>
-          {customers.map((customer) => (
-            <option key={customer.id} value={customer.id}>
-              {customer.full_name} - {customer.phone}
-            </option>
-          ))}
-        </select>
-      </label>
+      <CustomerSelect initialCustomers={customers} required />
 
       <div className="grid-2">
         <label className="label">

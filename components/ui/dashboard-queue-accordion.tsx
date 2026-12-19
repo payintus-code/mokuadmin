@@ -6,12 +6,16 @@ import { useCallback, useEffect, useRef, useState, type RefObject } from "react"
 import { EmptyState } from "@/components/ui/empty-state";
 import { PaymentStatusBadge } from "@/components/ui/payment-status-badge";
 import { StatusBadge } from "@/components/ui/status-badge";
-import { canReceiveBookingPayment } from "@/lib/dashboard";
+import { canReceiveBookingPayment, partitionDashboardQueues } from "@/lib/dashboard";
 import { formatBaht, formatDate, formatTime } from "@/lib/format";
 import type { DashboardQueueCounts } from "@/lib/bookings";
 import type { DailyScheduleItem } from "@/types/database";
 
 type QueueGroup = "todayAll" | "pending" | "done" | "unpaid";
+function queueSource(group: QueueGroup) {
+  return group === "unpaid" ? "unpaid" : "todayAll";
+}
+
 const labels: Record<QueueGroup, string> = { todayAll: "คิวทั้งหมดวันนี้", pending: "รอดำเนินการ", done: "เรียบร้อยแล้ว", unpaid: "ยังไม่ชำระเงินทั้งหมด" };
 const bookingTypeLabel: Record<DailyScheduleItem["booking_type"], string> = { grooming: "อาบน้ำตัดขน", hotel: "ฝากเลี้ยง" };
 
@@ -97,8 +101,7 @@ function QueueDialogContent({
 export function DashboardQueueAccordion({ counts, day, initialOpen = null }: { counts: DashboardQueueCounts; day: string; initialOpen?: QueueGroup | null }) {
   const [open, setOpen] = useState<QueueGroup | null>(initialOpen);
   const [cache, setCache] = useState<Partial<Record<QueueGroup, DailyScheduleItem[]>>>({});
-  const [loading, setLoading] = useState<QueueGroup | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [errors, setErrors] = useState<Partial<Record<QueueGroup, string>>>({});
   const requested = useRef(new Set<QueueGroup>());
   const dialogRef = useRef<HTMLDialogElement>(null);
   const closeButtonRef = useRef<HTMLButtonElement>(null);
@@ -111,18 +114,24 @@ export function DashboardQueueAccordion({ counts, day, initialOpen = null }: { c
   ];
 
   const loadGroup = useCallback(async (group: QueueGroup) => {
-    if (requested.current.has(group)) return;
-    requested.current.add(group);
-    setLoading(group);
+    const source = queueSource(group);
+    if (requested.current.has(source)) return;
+    requested.current.add(source);
+    setErrors((current) => ({ ...current, [source]: undefined }));
     try {
-      const response = await fetch(`/api/dashboard/queues?group=${group}&day=${encodeURIComponent(day)}`, { cache: "no-store" });
+      const response = await fetch(`/api/dashboard/queues?group=${source}&day=${encodeURIComponent(day)}`, { cache: "no-store" });
       if (!response.ok) throw new Error("โหลดข้อมูลคิวไม่สำเร็จ");
-      const data = await response.json() as { items?: DailyScheduleItem[] };
-      setCache((current) => ({ ...current, [group]: data.items ?? [] }));
-    } catch (cause) {
-      requested.current.delete(group);
-      setError(cause instanceof Error ? cause.message : "โหลดข้อมูลคิวไม่สำเร็จ");
-    } finally { setLoading(null); }
+      const { items } = await response.json() as { items: DailyScheduleItem[] };
+      if (source === "unpaid") {
+        setCache((current) => ({ ...current, unpaid: items }));
+      } else {
+        const { todayPending, todayDone } = partitionDashboardQueues(items, []);
+        setCache((current) => ({ ...current, todayAll: items, pending: todayPending, done: todayDone }));
+      }
+    } catch {
+      requested.current.delete(source);
+      setErrors((current) => ({ ...current, [source]: "โหลดข้อมูลคิวไม่สำเร็จ" }));
+    }
   }, [day]);
 
   useEffect(() => { if (initialOpen) void loadGroup(initialOpen); }, [initialOpen, loadGroup]);
@@ -149,9 +158,9 @@ export function DashboardQueueAccordion({ counts, day, initialOpen = null }: { c
   }
 
   function selectGroup(group: QueueGroup) {
-    setOpen(group); setError(null);
+    setOpen(group);
     if (!cache[group]) void loadGroup(group);
   }
 
-  return <><section className="metric-grid dashboard-summary-buttons">{cards.map((card) => <button key={card.key} ref={(element) => { triggerRefs.current[card.key] = element; }} type="button" className={`metric-card metric-card-${card.tone} dashboard-summary-button ${open === card.key ? "is-open" : ""}`} onClick={() => selectGroup(card.key)} aria-expanded={open === card.key} aria-controls="dashboard-queue-dialog"><span className="metric-card-top"><span className="metric-card-label">{labels[card.key]}</span><span className="metric-card-icon">{card.icon}</span></span><strong className="metric-card-value">{card.value}</strong><span className="metric-card-detail">กดเพื่อดูรายละเอียด</span></button>)}</section>{open ? <dialog ref={dialogRef} id="dashboard-queue-dialog" className="dashboard-queue-dialog" aria-labelledby="dashboard-queue-dialog-title" onCancel={(event) => { event.preventDefault(); closeDialog(); }} onClose={closeDialog}><QueueDialogContent group={open} count={cards.find((card) => card.key === open)?.value ?? 0} items={cache[open]} loading={loading === open} error={error} onRetry={() => { requested.current.delete(open); void loadGroup(open); }} onClose={closeDialog} closeButtonRef={closeButtonRef} /></dialog> : null}</>;
+  return <><section className="metric-grid dashboard-summary-buttons">{cards.map((card) => <button key={card.key} ref={(element) => { triggerRefs.current[card.key] = element; }} type="button" className={`metric-card metric-card-${card.tone} dashboard-summary-button ${open === card.key ? "is-open" : ""}`} onClick={() => selectGroup(card.key)} aria-expanded={open === card.key} aria-controls="dashboard-queue-dialog"><span className="metric-card-top"><span className="metric-card-label">{labels[card.key]}</span><span className="metric-card-icon">{card.icon}</span></span><strong className="metric-card-value">{card.value}</strong><span className="metric-card-detail">กดเพื่อดูรายละเอียด</span></button>)}</section>{open ? <dialog ref={dialogRef} id="dashboard-queue-dialog" className="dashboard-queue-dialog" aria-labelledby="dashboard-queue-dialog-title" onCancel={(event) => { event.preventDefault(); closeDialog(); }} onClose={closeDialog}><QueueDialogContent group={open} count={cards.find((card) => card.key === open)?.value ?? 0} items={cache[open]} loading={!cache[open] && !errors[queueSource(open)]} error={errors[queueSource(open)] ?? null} onRetry={() => void loadGroup(open)} onClose={closeDialog} closeButtonRef={closeButtonRef} /></dialog> : null}</>;
 }

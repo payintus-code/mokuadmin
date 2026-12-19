@@ -3,7 +3,7 @@ import { PageHeader } from "@/components/ui/page-header";
 import { SetupNotice } from "@/components/ui/setup-notice";
 import { requireAppUser } from "@/lib/auth";
 import { hasSupabaseEnv } from "@/lib/env";
-import { createClient } from "@/lib/supabase/server";
+import { lookupCustomers } from "@/lib/lookups";
 
 export const dynamic = "force-dynamic";
 
@@ -35,12 +35,7 @@ export default async function NewPetPage({ searchParams }: NewPetPageProps) {
 
   await requireAppUser();
 
-  const supabase = await createClient();
-  const { data: customers } = await supabase
-    .from("customers")
-    .select("id, full_name, phone, facebook_name, note")
-    .eq("is_active", true)
-    .order("created_at", { ascending: false });
+  const customers = draftMode ? [] : await lookupCustomers("", 25);
 
   return (
     <main className="stack">
@@ -54,7 +49,7 @@ export default async function NewPetPage({ searchParams }: NewPetPageProps) {
         actionLabel="ดูข้อมูลสัตว์เลี้ยง"
         actionHref="/pets"
       />
-      <PetForm customers={customers ?? []} draftMode={draftMode} returnTo={returnTo} />
+      <PetForm customers={customers} draftMode={draftMode} returnTo={returnTo} />
     </main>
   );
 }

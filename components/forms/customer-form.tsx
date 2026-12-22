@@ -126,7 +126,8 @@ export function CustomerForm() {
     startTransition(() => {
       void (async () => {
         try {
-          await createCustomer(formData);
+          const result = await createCustomer(formData);
+          if (result?.error) throw new Error(result.error);
           window.sessionStorage.removeItem(CUSTOMER_DRAFT_STORAGE_KEY);
           window.sessionStorage.removeItem(CUSTOMER_PETS_DRAFT_STORAGE_KEY);
           setDraft(EMPTY_CUSTOMER_DRAFT);
@@ -162,7 +163,6 @@ export function CustomerForm() {
           name="phone"
           inputMode="tel"
           placeholder="0812345678"
-          required
           value={draft.phone}
           onChange={(event) => updateDraft("phone", event.target.value)}
         />

@@ -97,7 +97,7 @@ function TimelineView({ data, onSelect, onOpenDay }: { data: ZoomableScheduleVie
                     onClick={() => onSelect(event)}
                   >
                     <span className="zoom-timed-event-meta">
-                      <time>{formatTime(event.eventAt)}</time>
+                      {event.eventKind === "grooming" && <time>{formatTime(event.eventAt)}</time>}
                       {hotelEventTag(event)}
                     </span>
                     <strong>{event.pet_name}</strong>
@@ -134,8 +134,8 @@ function EventDialog({ event, onClose }: { event: TimedEventLayout | null; onClo
           <div><dt>คิว</dt><dd>{event.booking_no}</dd></div>
           {isHotel ? (
             <>
-              <div><dt>Check in</dt><dd>{formatDate(event.start_at)} · {formatTime(event.start_at)}</dd></div>
-              <div><dt>Check out</dt><dd>{formatDate(event.end_at)} · {formatTime(event.end_at)}</dd></div>
+              <div><dt>Check in</dt><dd>{formatDate(event.start_at)}</dd></div>
+              <div><dt>Check out</dt><dd>{formatDate(event.end_at)}</dd></div>
             </>
           ) : (
             <div><dt>เวลา</dt><dd>{formatDate(event.start_at)} · {formatTime(event.start_at)}–{formatTime(event.end_at)}</dd></div>

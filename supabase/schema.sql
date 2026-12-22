@@ -315,12 +315,12 @@ declare
   booking_prefix text;
   next_seq integer;
 begin
-  booking_prefix := ''BK'' || to_char(current_date, ''YYYYMMDD'') || ''-'';
+  booking_prefix := 'BK' || to_char(current_date, 'YYYYMMDD') || '-';
 
   select coalesce(
     max(
       case
-        when booking_no like booking_prefix || ''%'' then right(booking_no, 4)::integer
+        when booking_no like booking_prefix || '%' then right(booking_no, 4)::integer
         else 0
       end
     ),
@@ -328,9 +328,9 @@ begin
   ) + 1
   into next_seq
   from public.bookings
-  where booking_no like booking_prefix || ''%'';
+  where booking_no like booking_prefix || '%';
 
-  return booking_prefix || lpad(next_seq::text, 4, ''0'');
+  return booking_prefix || lpad(next_seq::text, 4, '0');
 end;
 $$;
 
@@ -357,7 +357,7 @@ as $$
     select exists (
       select 1
       from public.bookings b
-      where (b.pet_id = p_pet_id or b.secondary_pet_id = p_pet_id)
+      where b.booking_type = 'grooming' and (b.pet_id = p_pet_id or b.secondary_pet_id = p_pet_id)
         and b.status in ('pending', 'confirmed', 'in_progress')
         and tstzrange(b.start_at, b.end_at, '[)') && tstzrange(p_start_at, p_end_at, '[)')
         and (p_exclude_booking_id is null or b.id <> p_exclude_booking_id)

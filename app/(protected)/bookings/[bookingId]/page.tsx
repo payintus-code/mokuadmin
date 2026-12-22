@@ -45,7 +45,7 @@ export default async function BookingDetailPage({
   const serviceStaffNames = booking.grooming_allocation && isPerPetAllocation(booking.grooming_allocation)
     ? Array.from(new Set(booking.grooming_allocation.pets.flatMap((pet) => [pet.performedById, pet.secondaryPerformedById]).filter(Boolean))).map((id) => savedGroomingStaff.find((person) => person.id === id)?.name ?? "พนักงานเดิม")
     : [booking.performed_by_name, booking.secondary_performed_by_name].filter(Boolean);
-  const roomOrService = booking.room_name || booking.services_summary || "-";
+  const roomOrService = [booking.room_name,booking.services_summary].filter(Boolean).join(" · ") || "-";
   const paidAmount = Number(booking.payment?.amount ?? 0);
   const remainingAmount = Math.max(booking.total_amount - paidAmount, 0);
 
@@ -62,7 +62,7 @@ export default async function BookingDetailPage({
             </div>
           </div>
           <div className="schedule-badge-stack">
-            <PaymentStatusBadge status={booking.payment_status} />
+            <PaymentStatusBadge paidAmount={paidAmount} status={booking.payment_status} />
           </div>
         </div>
 
@@ -91,11 +91,11 @@ export default async function BookingDetailPage({
         <div className="grid-2">
           <div>
             <div className="muted">เริ่ม</div>
-            <strong>{formatDateTime(booking.start_at)}</strong>
+            <strong>{booking.booking_type === "hotel" ? formatDate(booking.start_at) : formatDateTime(booking.start_at)}</strong>
           </div>
           <div>
             <div className="muted">สิ้นสุด</div>
-            <strong>{formatDateTime(booking.end_at)}</strong>
+            <strong>{booking.booking_type === "hotel" ? formatDate(booking.end_at) : formatDateTime(booking.end_at)}</strong>
           </div>
         </div>
 
@@ -116,6 +116,7 @@ export default async function BookingDetailPage({
         <div>
           <div className="muted">บริการ / ห้อง</div>
           <strong>{roomOrService}</strong>
+          {booking.estimated_amount != null && <span>ประมาณการเดิม {formatBaht(booking.estimated_amount)}</span>}
         </div>
 
         {booking.booking_type === "grooming" ? (
@@ -156,6 +157,7 @@ export default async function BookingDetailPage({
         />
 
         <div className={currentUser.role === "admin" ? "grid-2" : undefined}>
+          <Link className="btn btn-secondary" href="/bookings/new">สร้างรายการถัดไป</Link>
           <Link className="btn btn-secondary" href={`/payments/${booking.booking_id}`}>
             รับชำระเงิน
           </Link>

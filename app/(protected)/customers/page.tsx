@@ -14,7 +14,7 @@ import { createClient } from "@/lib/supabase/server";
 type CustomerWithPets = {
   id: string;
   full_name: string;
-  phone: string;
+  phone: string | null;
   facebook_name: string | null;
   note: string | null;
   pets: Array<{ id: string; name: string; species: string; is_active: boolean }> | null;
@@ -119,7 +119,7 @@ export default async function CustomersPage({
                   <div>
                     <h2 className="list-card-title">{customer.full_name}</h2>
                     <div className="muted" style={{ marginTop: 4 }}>
-                      {customer.phone}
+                      {customer.phone || "ไม่ระบุเบอร์โทร"}
                     </div>
                   </div>
                   {currentUser.role === "admin" ? (

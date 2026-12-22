@@ -45,7 +45,7 @@ export default async function PaymentPage({
             <div className="muted">{paymentInfo.bookingType === "hotel" ? "โรงแรม" : "อาบน้ำ / ตัดขน"}</div>
           </div>
           <div className="schedule-badge-stack">
-            <PaymentStatusBadge status={paymentInfo.paymentStatus} />
+            <PaymentStatusBadge paidAmount={paymentInfo.paidAmount} status={paymentInfo.paymentStatus} />
           </div>
         </div>
 
@@ -62,8 +62,9 @@ export default async function PaymentPage({
 
         <div>
           <div className="muted">บริการ / ห้อง</div>
-          <strong>{paymentInfo.roomName || paymentInfo.servicesSummary || "-"}</strong>
+          <strong>{[paymentInfo.roomName,paymentInfo.servicesSummary].filter(Boolean).join(" · ") || "-"}</strong>
         </div>
+        {paymentInfo.estimate != null && <div className="muted">ประมาณการเดิม {paymentInfo.estimate} บาท · ระบุยอดจริงก่อนรับเงิน</div>}
       </section>
 
       {paymentInfo.bookingType === "grooming" ? <BookingPaymentPets key={paymentInfo.pets.map((pet) => `${pet.id}:${pet.name}`).join("|")} bookingId={paymentInfo.bookingId} pets={paymentInfo.pets} customerPets={customerPets} /> : null}

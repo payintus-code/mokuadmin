@@ -120,6 +120,7 @@ export function BookingPaymentForm({
   secondaryPerformedByName,
   staffOptions
 }: BookingPaymentFormProps) {
+  const today = new Intl.DateTimeFormat("en-CA", {timeZone:"Asia/Bangkok"}).format(new Date());
   const savedMethod = payment?.method;
   const defaultMethod = savedMethod === "promptpay_qr" && !promptpayAvailable ? "cash" : savedMethod ?? (promptpayAvailable ? "promptpay_qr" : "cash");
   const [addMethod, setAddMethod] = useState<PaymentMethod>(defaultMethod);
@@ -200,6 +201,9 @@ export function BookingPaymentForm({
       <form action={confirmPayment} className="stack">
         <input type="hidden" name="bookingId" value={bookingId} />
         <input type="hidden" name="amount" value={canSubmitPayment ? calculatedRemainingAmount.toFixed(2) : "0"} />
+        <label className="label">วันที่รับเงินจริง
+          <input className="input" type="date" name="receivedDate" defaultValue={today} required max={today} />
+        </label>
         <input type="hidden" name="method" value={addMethod} />
 
         <section className="card stack payment-card">

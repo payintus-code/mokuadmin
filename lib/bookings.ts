@@ -25,6 +25,8 @@ export type BookingItemInput = {
 };
 
 export type CreateBookingInput = {
+  petRooms?: string[] | null;
+  estimate?: number | null;
   bookingType: BookingType;
   customerId: string;
   petId: string;
@@ -55,7 +57,7 @@ export type BookingRepeatDraft = {
   customer: {
     id: string;
     full_name: string;
-    phone: string;
+    phone: string | null;
     facebook_name: string | null;
     note: string | null;
   };
@@ -210,6 +212,18 @@ export async function getDailySchedule(day: string): Promise<DailyScheduleItem[]
   }));
 }
 
+async function scheduleRoomCodes(rows: Array<{ id: string; pet_rooms: string[] | null }>) {
+  const multi = rows.filter(row => new Set(row.pet_rooms).size > 1);
+  const codes = new Map<string, { name: string }>();
+  if (!multi.length) return codes;
+  const { data, error } = await createAdminClient().from("rooms").select("id,code");
+  if (error) throw new Error(error.message);
+  for (const row of multi) {
+    codes.set(row.id, { name: [...new Set(row.pet_rooms)].map(id => data.find(room => room.id === id)?.code).join(", ") });
+  }
+  return codes;
+}
+
 export async function getScheduleByStatus(status: BookingStatus): Promise<DailyScheduleItem[]> {
   const supabase = createAdminClient();
   const { data, error } = await supabase
@@ -220,7 +234,7 @@ export async function getScheduleByStatus(status: BookingStatus): Promise<DailyS
         booking_no,
         booking_type,
         status,
-        booking_payments(status, amount),
+        pet_rooms, booking_payments(status, amount),
         start_at,
         end_at,
         total_amount,
@@ -242,9 +256,11 @@ export async function getScheduleByStatus(status: BookingStatus): Promise<DailyS
     throw new Error(error.message);
   }
 
+  const codes = await scheduleRoomCodes(data ?? []);
   return (data ?? []).map((booking) =>
     mapBookingToScheduleItem({
       ...booking,
+      rooms: codes.get(booking.id) ?? booking.rooms,
       booking_type: booking.booking_type as BookingType,
       status: booking.status as BookingStatus
     })
@@ -261,7 +277,7 @@ export async function getScheduleInRange(startAt: string, endAtExclusive: string
         booking_no,
         booking_type,
         status,
-        booking_payments(status, amount),
+        pet_rooms, booking_payments(status, amount),
         start_at,
         end_at,
         total_amount,
@@ -284,9 +300,11 @@ export async function getScheduleInRange(startAt: string, endAtExclusive: string
     throw new Error(error.message);
   }
 
+  const codes = await scheduleRoomCodes(data ?? []);
   return (data ?? []).map((booking) =>
     mapBookingToScheduleItem({
       ...booking,
+      rooms: codes.get(booking.id) ?? booking.rooms,
       booking_type: booking.booking_type as BookingType,
       status: booking.status as BookingStatus
     })
@@ -334,7 +352,7 @@ export async function getBookingDetail(bookingId: string): Promise<BookingDetail
         status,
         start_at,
         end_at,
-        total_amount,
+        total_amount, estimated_amount, pet_rooms,
         note,
         performed_by,
         secondary_performed_by,
@@ -366,6 +384,11 @@ export async function getBookingDetail(bookingId: string): Promise<BookingDetail
   const fourthPet = toSingle(data.fourth_pets);
   const fifthPet = toSingle(data.fifth_pets);
   const room = toSingle(data.rooms);
+  const roomIds: string[] = data.pet_rooms ?? [];
+  const roomList = roomIds.length ? await supabase.from("rooms").select("id,code").in("id", roomIds) : null;
+  if (roomList?.error) throw new Error(roomList.error.message);
+  const petList = [primaryPet, secondaryPet, thirdPet, fourthPet, fifthPet].filter(Boolean);
+  const roomSummary = roomIds.map((id, index) => petList[index]?.name + " · " + roomList?.data?.find(r => r.id === id)?.code).join(" / ");
   const payment = toSingle(data.booking_payments) as BookingPayment | null;
   const performer = toSingle(data.performer);
   const paymentStatus = resolvePaymentStatus({
@@ -387,13 +410,14 @@ export async function getBookingDetail(bookingId: string): Promise<BookingDetail
     customer_name: customer?.full_name ?? "-",
     customer_phone: customer?.phone ?? "-",
     pet_name: [primaryPet?.name, secondaryPet?.name, thirdPet?.name, fourthPet?.name, fifthPet?.name].filter((name): name is string => Boolean(name)).join(", ") || "-",
-    room_name: room?.name ?? null,
+    room_name: roomSummary || room?.name || null,
     services_summary:
       data.booking_items
         ?.map((item) => toSingle(item.services)?.name)
         .filter((name): name is string => Boolean(name))
         .sort((left, right) => left.localeCompare(right))
         .join(", ") ?? "",
+    estimated_amount: data.estimated_amount,
     total_amount: Number(data.total_amount),
     note: data.note ?? null,
     performed_by: data.performed_by ?? null,
@@ -560,7 +584,9 @@ export async function createBookingRecord(input: CreateBookingInput): Promise<st
     throw new Error("กรุณาเลือกสัตว์เลี้ยงคนละตัว");
   }
 
-  const { data: bookingId, error } = await supabase.rpc("create_booking_five_pets", {
+  const { data: bookingId, error } = await supabase.rpc("create_booking_with_rooms", {
+    p_pet_rooms: input.petRooms ?? null,
+    p_estimate: input.estimate ?? null,
     p_booking_type: input.bookingType,
     p_customer_id: input.customerId,
     p_pet_id: input.petId,

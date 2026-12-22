@@ -97,6 +97,7 @@ export async function confirmPayment(formData: FormData) {
   }
 
   await confirmBookingPayment({
+    receivedDate: String(formData.get("receivedDate") ?? ""),
     bookingId,
     amount: remainingAmount,
     method,

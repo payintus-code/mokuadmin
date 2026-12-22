@@ -16,8 +16,8 @@ export async function createCustomer(formData: FormData) {
   const note = String(formData.get("note") ?? "").trim();
   const petDraftsValue = String(formData.get("petDrafts") ?? "");
 
-  if (!fullName || !phone) {
-    throw new Error("Please enter the customer name and phone number");
+  if (!fullName) {
+    throw new Error("กรุณาระบุชื่อลูกค้า");
   }
 
   const petDrafts = parseCustomerDraftPets(petDraftsValue);
@@ -36,13 +36,14 @@ export async function createCustomer(formData: FormData) {
     .from("customers")
     .insert({
       full_name: fullName,
-      phone,
+      phone: phone || null,
       facebook_name: facebookName || null,
       note: note || null
     })
     .select("id")
     .single();
 
+  if (error?.code === "23505") return { error: "มีลูกค้านี้แล้ว กรุณาค้นหาจากรายชื่อเดิม หรือระบุชื่อ Facebook เพื่อแยกคนชื่อซ้ำ" };
   if (error || !customer) {
     throw new Error(error?.message ?? "Unable to create customer");
   }

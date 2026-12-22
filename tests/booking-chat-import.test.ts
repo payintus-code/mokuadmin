@@ -21,8 +21,8 @@ test("parses separate owner and phone lines with confirmation footer", () => {
 
     assert.deepEqual(result.data, {
       serviceType: "grooming",
-      petName: "น้องคิงคอง (ปอม)",
-      petNames: ["น้องคิงคอง (ปอม)"],
+      petName: "น้องคิงคอง",
+      petNames: ["น้องคิงคอง"],
       customerName: "คุณนุ่น",
       phone: "065-6496199",
       normalizedPhone: "0656496199",
@@ -30,13 +30,13 @@ test("parses separate owner and phone lines with confirmation footer", () => {
       serviceText: "อาบน้ำ",
       depositAmount: 200,
       appointmentDateTime: "2026-10-01 12:00",
-      speciesHint: null
+      speciesHint: "dog", breed: "ปอม", petNote: "ปอม"
     });
   }
 });
 
-test("rejects empty separate contact fields without reading the following line", () => {
-  for (const [line, field] of [["ชื่อเจ้าของ : คุณนุ่น", "customerName"], ["เบอร์โทร : 065-6496199", "phone"]]) {
+test("rejects empty owner without reading the following line", () => {
+  for (const [line, field] of [["ชื่อเจ้าของ : คุณนุ่น", "customerName"]]) {
     const result = parseImportedBookingChat(separateContactBooking.replace(line, line.split(":")[0] + ": "));
     assert.equal(result.success, false);
     if (result.success) return;
@@ -157,7 +157,7 @@ test("returns clear error when required fields are missing", () => {
   }
 
   assert.match(result.error, /customerName/);
-  assert.match(result.error, /phone/);
+
   assert.match(result.error, /serviceText/);
 });
 
@@ -215,4 +215,14 @@ test("hotel imports also split two named pets", () => {
 จำนวนคืน : 1 คืน`);
   assert.equal(result.success, true);
   if (result.success) assert.deepEqual(result.data.petNames, ["น้องโอ๊ะ", "อุง"]);
+});
+
+test("allows missing phone and warns on short full transfer", () => {
+  const result = parseImportedBookingChat(separateContactBooking.replace("เบอร์โทร : 065-6496199","ยอดรวม : 1,200").replace("ปอม","กลัวไดร์").replace("โอนมัดจำ","โอนเต็ม"));
+  assert.ok(result.success);
+  assert.equal(result.data.petNote,"กลัวไดร์");
+  assert.equal(result.data.petName,"น้องคิงคอง");
+  assert.equal(result.data.totalAmount,1200);
+  assert.equal(result.data.depositAmount,200);
+  assert.match(result.warnings.join(" "),/โอนเต็ม/);
 });

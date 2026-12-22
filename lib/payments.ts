@@ -17,6 +17,7 @@ type BookingPaymentSummary = {
   secondaryPerformedById: string | null;
   groomingAllocation: GroomingAllocation | null;
   secondaryPerformedByName: string | null;
+  estimate: number | null;
   totalAmount: number;
   paidAmount: number;
   remainingAmount: number;
@@ -269,7 +270,7 @@ export async function prepareBookingPayment(
         booking_no,
         booking_type,
         status,
-        total_amount,
+        total_amount, estimated_amount, pet_rooms,
         customer_id,
         performed_by,
         secondary_performed_by,
@@ -302,6 +303,10 @@ export async function prepareBookingPayment(
   const fourthPet = toSingle(data.fourth_pets);
   const fifthPet = toSingle(data.fifth_pets);
   const room = toSingle(data.rooms);
+  const roomIds: string[] = data.pet_rooms ?? [];
+  const roomList = roomIds.length ? await supabase.from("rooms").select("id,code").in("id",roomIds) : null;
+  if (roomList?.error) throw new Error(roomList.error.message);
+  const roomCodes = [...new Set(roomIds)].map(id => roomList?.data?.find(r => r.id === id)?.code).join(", ");
   const payment = toSingle(data.booking_payments) as BookingPayment | null;
   const paidAmount = Number(payment?.amount ?? 0);
   const totalAmount = Number(data.total_amount);
@@ -347,7 +352,8 @@ export async function prepareBookingPayment(
     customerId: data.customer_id ?? null,
     customerName: customer?.full_name ?? "-",
     petName: [primaryPet?.name, secondaryPet?.name, thirdPet?.name, fourthPet?.name, fifthPet?.name].filter((name): name is string => Boolean(name)).join(", ") || "-",
-    roomName: room?.name ?? null,
+    estimate: data.estimated_amount,
+    roomName: roomCodes || room?.name || null,
     servicesSummary:
       data.booking_items
         ?.map((item: { services?: { name?: string }[] | { name?: string } | null }) => toSingle(item.services)?.name)
@@ -413,6 +419,7 @@ async function syncBookingIncomeTransaction(input: {
 }
 
 export async function createOrUpdateBookingPayment(input: {
+  receivedDate?: string;
   bookingId: string;
   amount: number;
   method: PaymentMethod;
@@ -458,7 +465,11 @@ export async function createOrUpdateBookingPayment(input: {
     );
   }
 
-  const paidAt = new Date();
+  const issuedAt = new Date();
+  const paidAt = input.receivedDate ? new Date(input.receivedDate + "T12:00:00+07:00") : issuedAt;
+  if (input.receivedDate && (isNaN(paidAt.getTime()) || formatBusinessDate(paidAt) !== input.receivedDate || input.receivedDate > formatBusinessDate(issuedAt))) {
+    throw new Error("วันที่รับเงินไม่ถูกต้อง");
+  }
   const nextStatus = resolvePaymentStatus({
     totalAmount: paymentInfo.totalAmount,
     paidAmount: nextAmount,
@@ -469,7 +480,7 @@ export async function createOrUpdateBookingPayment(input: {
   const existingReceiptNo = paymentInfo.payment?.receipt_no ?? null;
 
   for (let attempt = 0; attempt < 5; attempt += 1) {
-    receiptNo = nextStatus === "paid" ? existingReceiptNo ?? (await generateReceiptNo(paymentInfo.shop.receipt_prefix, paidAt, attempt)) : null;
+    receiptNo = nextStatus === "paid" ? existingReceiptNo ?? (await generateReceiptNo(paymentInfo.shop.receipt_prefix, issuedAt, attempt)) : null;
 
     const upsertPayload = {
       booking_id: input.bookingId,
@@ -479,7 +490,7 @@ export async function createOrUpdateBookingPayment(input: {
       reference_no: input.referenceNo?.trim() || null,
       receipt_no: receiptNo,
       receipt_issued_at:
-        nextStatus === "paid" ? paymentInfo.payment?.receipt_issued_at ?? paidAt.toISOString() : paymentInfo.payment?.receipt_issued_at ?? null,
+        nextStatus === "paid" ? paymentInfo.payment?.receipt_issued_at ?? issuedAt.toISOString() : paymentInfo.payment?.receipt_issued_at ?? null,
       paid_at: nextStatus === "paid" ? paymentInfo.payment?.paid_at ?? paidAt.toISOString() : null,
       note: input.note?.trim() || null,
       confirmed_by: input.actorUserId ?? null
@@ -646,6 +657,7 @@ export async function updateBookingPayment(input: {
 }
 
 export async function confirmBookingPayment(input: {
+  receivedDate?: string;
   bookingId: string;
   amount: number;
   method: PaymentMethod;

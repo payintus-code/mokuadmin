@@ -96,6 +96,16 @@ async function findCustomerByNormalizedPhone(supabase: ReturnType<typeof createA
 export async function createBooking(formData: FormData) {
   const currentUser = await requireAppUser();
 
+  try {
+    return { bookingId: await saveBooking(formData, currentUser.id) };
+  } catch (error) {
+    console.error("createBooking", error);
+    const message = error instanceof Error ? error.message : "";
+    return { error: /^[ก-๙]/.test(message) ? message : "บันทึกคิวไม่สำเร็จ กรุณาตรวจข้อมูลลูกค้า เวลา และยอดเงิน หรือติดต่อผู้ดูแลระบบ" };
+  }
+}
+
+async function saveBooking(formData: FormData, actorId: string) {
   const bookingType = String(formData.get("bookingType"));
   const customerMode = String(formData.get("customerMode") ?? "existing");
   let customerId = String(formData.get("customerId") ?? "").trim();
@@ -152,8 +162,8 @@ export async function createBooking(formData: FormData) {
   const supabase = createAdminClient();
 
   if (customerMode === "new") {
-    if (!customerFullName || !customerPhone || !petName || !petSpecies) {
-      throw new Error("Please enter customer name, phone number, pet name, and species");
+    if (!customerFullName || !petName || !petSpecies) {
+      throw new Error("กรุณาระบุชื่อลูกค้า ชื่อสัตว์ และชนิดสัตว์");
     }
 
     const petWeightKg = petWeightValue ? Number(petWeightValue) : null;
@@ -193,7 +203,7 @@ export async function createBooking(formData: FormData) {
         .from("customers")
         .insert({
           full_name: customerFullName,
-          phone: normalizePhone(customerPhone),
+          phone: normalizePhone(customerPhone) || null,
           facebook_name: customerFacebookName || null,
           note: customerNote || null
         })
@@ -201,6 +211,7 @@ export async function createBooking(formData: FormData) {
         .single();
 
       if (customerError || !newCustomer) {
+        if (customerError?.code === "23505") throw new Error("มีลูกค้านี้แล้ว กรุณาค้นหาและเลือกจากลูกค้าเดิม หรือระบุชื่อ Facebook เพื่อแยกคนชื่อซ้ำ");
         throw new Error(customerError?.message ?? "Unable to create customer");
       }
 
@@ -305,12 +316,14 @@ export async function createBooking(formData: FormData) {
       secondaryPetId: secondaryPetId || null,
       additionalPetIds,
       roomId: roomId || null,
+      petRooms: bookingType === "hotel" ? formData.getAll("roomId").map(String) : null,
+      estimate: bookingType === "grooming" ? normalizeWholeBahtAmount(Number(formData.get("estimate")), "estimate") : null,
       startAt: startAtIso,
       endAt: endAtIso,
       totalAmount,
       note: combinedNote,
       items,
-      actorUserId: currentUser.id,
+      actorUserId: actorId,
       performedById: bookingType === "grooming" ? performedById || null : null,
       groomingAllocation: bookingType === "grooming" ? remapDraftGroomingPets(parseGroomingAllocation(formData.get("groomingAllocation")), [petId, secondaryPetId, ...additionalPetIds].filter(Boolean)) : null,
       secondaryPerformedById: bookingType === "grooming" ? secondaryPerformedById || null : null
@@ -322,7 +335,7 @@ export async function createBooking(formData: FormData) {
         amount: normalizedReceivedAmount,
         method: paymentMethod,
         note: paymentNote || (paymentCollectionType === "deposit" ? "Deposit received during booking creation" : "Paid in full during booking creation"),
-        actorUserId: currentUser.id
+        actorUserId: actorId
       });
     }
   } catch (error) {
@@ -334,6 +347,7 @@ export async function createBooking(formData: FormData) {
   }
 
   revalidateBookingCreationSurfaces();
+  return bookingId;
 }
 
 export async function updateBooking(input: {

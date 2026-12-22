@@ -8,6 +8,9 @@ type ImportedBookingBase = {
   phone: string;
   normalizedPhone: string;
   additionalPhones: string[];
+  totalAmount?: number | null;
+  petNote?: string;
+  breed?: string;
   depositAmount: number | null;
   speciesHint: "cat" | "dog" | null;
 };
@@ -184,7 +187,6 @@ function parseGrooming(source: string): ImportedBookingChatResult {
   const missingFields = [
     !petName ? "petName" : "",
     !ownerInfo.customerName ? "customerName" : "",
-    !ownerInfo.normalizedPhone ? "phone" : "",
     !serviceText ? "serviceText" : "",
     !appointmentDateTime ? "appointmentDateTime" : ""
   ].filter(Boolean);
@@ -239,7 +241,6 @@ function parseHotel(source: string): ImportedBookingChatResult {
   const missingFields = [
     !petName ? "petName" : "",
     !ownerInfo.customerName ? "customerName" : "",
-    !ownerInfo.normalizedPhone ? "phone" : "",
     !checkInDate ? "checkInDate" : "",
     !checkOutDate ? "checkOutDate" : ""
   ].filter(Boolean);
@@ -304,7 +305,30 @@ export function parseImportedBookingChat(rawText: string): ImportedBookingChatRe
   }
 
   try {
-    const result = serviceType === "grooming" ? parseGrooming(source) : parseHotel(source);
+    let note = "";
+    const cleaned = source.replace(/ชื่อน้อง[^\n]*/g, line => line.replace(/[（(]([^()（）]+)[）)]/g, (_, text) => {
+      note = [note, text.trim()].filter(Boolean).join(" / ");
+      return "";
+    }));
+    const result = serviceType === "grooming" ? parseGrooming(cleaned) : parseHotel(cleaned);
+    if (result.success) {
+      const data = result.data;
+      const breed = (note + " " + readLabeledValue(source, ["พันธุ์", "สายพันธุ์"])).match(/ปอม(?:เมอเรเนียน)?|ชิสุ|ชิวาวา|พุดเดิ้ล|โกลเด้น|ไซบีเรียน|บีเกิล|คอร์กี้|ยอร์คเชียร์|ปั๊ก|เฟรนช์บูลด็อก|pomeranian|poodle|chihuahua|husky|corgi/i)?.[0];
+      if (breed) {
+        data.breed = breed;
+        if (data.speciesHint === "cat") result.warnings.push("พบพันธุ์สุนัขในรายการแมว กรุณาตรวจชนิดสัตว์");
+        else data.speciesHint = "dog";
+      }
+      if (note) data.petNote = note;
+      const total = extractAmount(readLabeledValue(source, ["รวมยอด", "ยอดรวม", "ยอดสุทธิ", "รวมทั้งสิ้น", "ราคารวม", "ราคา"])) ??
+        extractAmount(source.match(/(?:ยอดรวม|รวมยอด|รวมทั้งสิ้น|ราคารวม)\s*([\d,]+)/)?.[1] ?? "");
+      if (total !== null) data.totalAmount = total;
+      const full = /โอน(?:มา)?เต็ม|ชำระเต็ม/.test(source);
+      const transferred = extractAmount(source.match(/(?:โอน(?:มา)?เต็ม(?:จำนวน|ยอด)?|ชำระเต็ม(?:จำนวน)?|ยอดโอน|(?:โอน)?มัดจำ)(?:แล้ว)?[ :：฿]*([\d,]+)/)?.[1] ?? "");
+      if (transferred !== null) data.depositAmount = transferred;
+      if (full && (!total || data.depositAmount !== total)) result.warnings.push("ข้อความระบุโอนเต็ม แต่ยอดโอนไม่ครบหรือไม่พบยอดตรงกัน กรุณาตรวจสลิป");
+      if (!data.phone) result.warnings.push("ไม่พบเบอร์โทร กรุณาตรวจลูกค้าเดิมก่อนสร้างใหม่");
+    }
     if (result.success && result.data.additionalPhones.length) result.warnings.push("ใช้เบอร์แรกเป็นเบอร์หลัก และเก็บเบอร์เพิ่มเติมในหมายเหตุคิว");
     return result;
   } catch (error) {

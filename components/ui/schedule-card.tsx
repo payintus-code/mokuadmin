@@ -2,7 +2,7 @@ import { completeBooking, deleteBooking } from "@/app/actions/bookings";
 import { DeleteButton } from "@/components/forms/delete-button";
 import { PaymentStatusBadge } from "@/components/ui/payment-status-badge";
 import { ToastActionForm } from "@/components/ui/toast-action-form";
-import { formatBaht, formatTime } from "@/lib/format";
+import { formatBaht, formatDate, formatTime } from "@/lib/format";
 import Link from "next/link";
 import type { DailyScheduleItem } from "@/types/database";
 
@@ -15,7 +15,7 @@ export function ScheduleCard({ item }: { item: DailyScheduleItem }) {
         <div style={{ display: "flex", justifyContent: "space-between", gap: 12, alignItems: "center" }}>
           <div>
             <strong>
-              {formatTime(item.start_at)} - {formatTime(item.end_at)}
+              {item.booking_type === "hotel" ? formatDate(item.start_at, "d MMM") + " – " + formatDate(item.end_at, "d MMM") : formatTime(item.start_at) + " – " + formatTime(item.end_at)}
             </strong>
             <div className="muted" style={{ marginTop: 4 }}>
               {item.booking_no}

@@ -199,12 +199,12 @@ export function BookingEditForm({
 
       <div className="grid-2">
         <label className="label">
-          {bookingType === "hotel" ? "วันเวลาเช็กอิน" : "วันเวลาเริ่ม"}
-          <input className="input date-input-native" type="datetime-local" required value={startAt} onChange={(event) => setStartAt(event.target.value)} disabled={isPending} />
+          {bookingType === "hotel" ? "วันที่เช็กอิน" : "วันเวลาเริ่ม"}
+          <input className="input date-input-native" type={bookingType === "hotel" ? "date" : "datetime-local"} required value={bookingType === "hotel" ? startAt.slice(0,10) : startAt} onChange={(event) => setStartAt(event.target.value + (bookingType === "hotel" ? "T00:00" : ""))} disabled={isPending} />
         </label>
         <label className="label">
-          {bookingType === "hotel" ? "วันเวลาเช็กเอาต์" : "วันเวลาสิ้นสุด"}
-          <input className="input date-input-native" type="datetime-local" required value={endAt} onChange={(event) => setEndAt(event.target.value)} disabled={isPending} />
+          {bookingType === "hotel" ? "วันที่เช็กเอาต์" : "วันเวลาสิ้นสุด"}
+          <input className="input date-input-native" type={bookingType === "hotel" ? "date" : "datetime-local"} required value={bookingType === "hotel" ? endAt.slice(0,10) : endAt} onChange={(event) => setEndAt(event.target.value + (bookingType === "hotel" ? "T00:00" : ""))} disabled={isPending} />
         </label>
       </div>
 

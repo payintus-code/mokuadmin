@@ -1,3 +1,4 @@
+import { Worksheet } from "@/components/forms/worksheet";
 import { BookingForm } from "@/components/forms/booking-form";
 import { PageHeader } from "@/components/ui/page-header";
 import { SetupNotice } from "@/components/ui/setup-notice";
@@ -45,6 +46,7 @@ export default async function NewBookingPage({
   return (
     <main className="stack">
       <PageHeader title="สร้างการจอง" subtitle="ออกแบบให้สร้างคิวได้เร็วบนมือถือ" />
+      <Worksheet staff={staffOptions} />
       <BookingForm
         initialCustomers={Array.from(initialCustomerMap.values())}
         initialPets={repeatDraft?.pets ?? []}

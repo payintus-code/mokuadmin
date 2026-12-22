@@ -61,10 +61,10 @@ export default async function CustomerDetailPage({
             </h2>
           </div>
           <div className="customer-profile-actions">
-            <a className="soft-note customer-contact-chip" href={`tel:${customer.phone.replace(/[^\d+]/g, "")}`}>
+            {customer.phone ? <a className="soft-note customer-contact-chip" href={`tel:${customer.phone?.replace(/[^\d+]/g, "")}`}>
               <Phone size={16} strokeWidth={2.1} />
               <span>{customer.phone}</span>
-            </a>
+            </a> : <span className="muted">ไม่ระบุเบอร์โทร</span>}
             {customer.facebook_name?.trim() ? (
               <a className="btn btn-secondary" href={`https://www.facebook.com/search/top?q=${encodeURIComponent(customer.facebook_name)}`} target="_blank" rel="noreferrer">
                 เปิด Facebook
@@ -76,7 +76,7 @@ export default async function CustomerDetailPage({
         <div className="meta-grid">
           <div className="meta-block">
             <div className="meta-label">เบอร์โทร</div>
-            <div className="meta-value">{customer.phone}</div>
+            <div className="meta-value">{customer.phone || "ไม่ระบุ"}</div>
           </div>
           <div className="meta-block">
             <div className="meta-label">Facebook</div>

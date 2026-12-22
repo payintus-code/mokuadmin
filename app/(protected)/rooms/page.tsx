@@ -21,7 +21,10 @@ export default async function RoomsPage() {
   await requireAppUser();
 
   const supabase = await createClient();
-  const { data: rooms } = await supabase.from("rooms").select("id, code, name, room_type, max_pets, nightly_rate, note").eq("is_active", true).order("code");
+  const [{ data: rooms }, { data: packages }] = await Promise.all([
+    supabase.from("rooms").select("id, code, name, room_type, max_pets, nightly_rate, note").eq("is_active", true).order("code"),
+    supabase.from("services").select("id, name, price").eq("category", "hotel").eq("is_active", true).order("name")
+  ]);
   const roomList = rooms ?? [];
   const roomTypeCounts = roomList.reduce<Record<string, number>>((counts, room) => {
     counts[room.room_type] = (counts[room.room_type] ?? 0) + 1;
@@ -53,6 +56,14 @@ export default async function RoomsPage() {
         </section>
       ) : null}
 
+      <section className="panel stack">
+        <h2 className="section-title">แพ็กเกจโรงแรม</h2>
+        <div className="muted">เลือกแพ็กเกจและกำหนดราคาพิเศษรวมทุกห้องได้ตอนสร้างการจอง</div>
+        {packages?.length ? packages.map(pack => (
+          <div className="soft-note" key={pack.id}>{pack.name} · {pack.price} บาท</div>
+        )) : <span>ยังไม่มีแพ็กเกจที่เปิดใช้งาน</span>}
+      </section>
+
       <section className="stack">
         {roomList.length ? (
           roomList.map((room) => (
@@ -72,7 +83,7 @@ export default async function RoomsPage() {
                     <div className="meta-value">{room.max_pets} ตัว</div>
                   </div>
                   <div className="meta-block">
-                    <div className="meta-label">ราคา/คืน</div>
+                    <div className="meta-label">ราคาอ้างอิงห้องต่อคืน</div>
                     <div className="meta-value">{room.nightly_rate} บาท</div>
                   </div>
                 </div>

@@ -27,7 +27,7 @@ export type TransactionCategory =
 export type Customer = {
   id: string;
   full_name: string;
-  phone: string;
+  phone: string | null;
   facebook_name: string | null;
   note: string | null;
 };
@@ -89,6 +89,7 @@ export type ScheduleCalendarDay = {
 };
 
 export type BookingDetailViewModel = {
+  estimated_amount?: number | null;
   pets: Array<{ id: string; name: string }>;
   booking_id: string;
   booking_no: string;
@@ -183,7 +184,7 @@ export type CustomerHistoryBookingItem = {
 export type CustomerHistoryViewModel = {
   id: string;
   full_name: string;
-  phone: string;
+  phone: string | null;
   facebook_name: string | null;
   note: string | null;
   pets: CustomerHistoryPet[];

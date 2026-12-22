@@ -26,7 +26,7 @@ function QueueRow({ item, unpaid }: { item: DailyScheduleItem; unpaid: boolean }
       <div className="dashboard-queue-row-main">
         <div className="dashboard-queue-row-time">
           {unpaid ? <span>{formatDate(item.start_at)}</span> : null}
-          <strong>{formatTime(item.start_at)}–{formatTime(item.end_at)}</strong>
+          <strong>{item.booking_type === "hotel" ? formatDate(item.start_at, "d MMM") + " – " + formatDate(item.end_at, "d MMM") : formatTime(item.start_at) + " – " + formatTime(item.end_at)}</strong>
         </div>
         <div className="dashboard-queue-row-copy">
           <strong>{item.booking_no}</strong>

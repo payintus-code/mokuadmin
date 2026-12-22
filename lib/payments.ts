@@ -283,7 +283,7 @@ export async function prepareBookingPayment(
         third_pets:pets!bookings_third_pet_id_fkey(id, name, species),
         fourth_pets:pets!bookings_fourth_pet_id_fkey(id, name, species),
         fifth_pets:pets!bookings_fifth_pet_id_fkey(id, name, species),
-        rooms(name),
+        rooms!bookings_room_id_fkey(name),
         booking_items(qty, unit_price, services(name)),
         booking_payments(id, booking_id, amount, method, status, reference_no, receipt_no, receipt_issued_at, paid_at, note)
       `

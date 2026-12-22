@@ -273,7 +273,7 @@ export async function getMarketingDashboard(filters: MarketingDashboardFilters):
         third_pets:pets!bookings_third_pet_id_fkey(name, species, breed),
         fourth_pets:pets!bookings_fourth_pet_id_fkey(name, species, breed),
         fifth_pets:pets!bookings_fifth_pet_id_fkey(name, species, breed),
-        rooms(name),
+        rooms!bookings_room_id_fkey(name),
         booking_items(qty, unit_price, services(name))
       `
     )

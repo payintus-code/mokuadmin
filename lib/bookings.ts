@@ -244,7 +244,7 @@ export async function getScheduleByStatus(status: BookingStatus): Promise<DailyS
         third_pets:pets!bookings_third_pet_id_fkey(name),
         fourth_pets:pets!bookings_fourth_pet_id_fkey(name),
         fifth_pets:pets!bookings_fifth_pet_id_fkey(name),
-        rooms(name),
+        rooms!bookings_room_id_fkey(name),
         booking_items(services(name))
       `
     )
@@ -287,7 +287,7 @@ export async function getScheduleInRange(startAt: string, endAtExclusive: string
         third_pets:pets!bookings_third_pet_id_fkey(name),
         fourth_pets:pets!bookings_fourth_pet_id_fkey(name),
         fifth_pets:pets!bookings_fifth_pet_id_fkey(name),
-        rooms(name),
+        rooms!bookings_room_id_fkey(name),
         booking_items(services(name))
       `
     )
@@ -363,7 +363,7 @@ export async function getBookingDetail(bookingId: string): Promise<BookingDetail
         third_pets:pets!bookings_third_pet_id_fkey(id, name),
         fourth_pets:pets!bookings_fourth_pet_id_fkey(id, name),
         fifth_pets:pets!bookings_fifth_pet_id_fkey(id, name),
-        rooms(name),
+        rooms!bookings_room_id_fkey(name),
         booking_items(services(name)),
         performer:app_users!bookings_performed_by_fkey(full_name),
         secondary_performer:app_users!bookings_secondary_performed_by_fkey(full_name),

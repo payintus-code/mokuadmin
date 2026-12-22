@@ -89,7 +89,7 @@ export async function getCustomerHistory(customerId: string): Promise<CustomerHi
           third_pets:pets!bookings_third_pet_id_fkey(name),
           fourth_pets:pets!bookings_fourth_pet_id_fkey(name),
           fifth_pets:pets!bookings_fifth_pet_id_fkey(name),
-          rooms(name),
+          rooms!bookings_room_id_fkey(name),
           booking_items(services(name)),
           booking_payments(status, amount)
         `

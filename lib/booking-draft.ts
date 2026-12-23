@@ -62,6 +62,10 @@ export function validatePaymentDraft(input: {
   const receivedAmount = Math.max(0, Math.round(input.receivedAmount || 0));
   const remainingAmount = Math.max(totalAmount - receivedAmount, 0);
 
+  if (![input.totalAmount,input.receivedAmount].every(amount => Number.isSafeInteger(amount) && amount >= 0)) {
+    return {ok:false,blocking:true,message:"กรอกจำนวนเต็มบาทตั้งแต่ศูนย์ขึ้นไป",totalAmount,receivedAmount,remainingAmount};
+  }
+
   if (!input.showPaymentNow || input.paymentCollectionType === "none") {
     if (input.showPaymentNow && receivedAmount > 0) {
       return {

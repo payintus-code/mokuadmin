@@ -396,3 +396,16 @@ export async function deleteCashTransactionRecord(transactionId: string) {
     throw new Error(error.message);
   }
 }
+
+export async function getCompletedServiceTotal(startDate:string,endDate:string) {
+  const supabase = await createClient();
+  let total = 0;
+  for (let offset=0;;offset+=500) {
+    const {data,error} = await supabase.from("bookings").select("total_amount").eq("status","done")
+      .gte("start_at",startDate+"T00:00:00Z").lt("start_at",new Date(Date.parse(endDate)+86400000).toISOString())
+      .order("id").range(offset,offset+499);
+    if (error) throw new Error(error.message);
+    total += data.reduce((sum,row)=>sum+Number(row.total_amount),0);
+    if (data.length < 500) return total;
+  }
+}

@@ -1,7 +1,8 @@
 "use server";
 
-import { parseGroomingAllocation, type GroomingAllocation } from "@/lib/grooming-allocation";
-import { remapDraftGroomingPets, resolveNamedBookingPets } from "@/lib/booking-import-pets";
+import { groomingOptions, roomBreakdownError } from "@/lib/booking-options";
+import { isPerPetAllocation, parseGroomingAllocation, type GroomingAllocation } from "@/lib/grooming-allocation";
+import { remapDraftGroomingPets, type NamedBookingPet } from "@/lib/booking-import-pets";
 import { redirect } from "next/navigation";
 import {
   cancelBookingRecord,
@@ -15,7 +16,6 @@ import {
 } from "@/lib/bookings";
 import { requireAdmin, requireAppUser } from "@/lib/auth";
 import { validateHotelStayDates, validatePaymentDraft } from "@/lib/booking-draft";
-import { createOrUpdateBookingPayment } from "@/lib/payments";
 import { revalidateBookingCreationSurfaces, revalidateBookingSurfaces, revalidateFinanceSurfaces } from "@/lib/revalidation";
 import { createAdminClient } from "@/lib/supabase/admin";
 import type { BookingStatus, PaymentCollectionType, PaymentMethod } from "@/types/database";
@@ -55,7 +55,7 @@ function assertStartBeforeEndStrict(startAt: string, endAt: string) {
 }
 
 function normalizeWholeBahtAmount(value: number, fieldLabel: string) {
-  if (Number.isNaN(value) || value < 0) {
+  if (!Number.isSafeInteger(value) || value < 0) {
     throw new Error(`${fieldLabel} is invalid`);
   }
 
@@ -132,7 +132,7 @@ async function saveBooking(formData: FormData, actorId: string) {
   const customerNote = String(formData.get("customerNote") ?? "").trim();
   const petName = String(formData.get("newPetName") ?? "").trim();
   const secondaryPetName = String(formData.get("newSecondaryPetName") ?? "").trim();
-  const petSpecies = String(formData.get("newPetSpecies") ?? "").trim();
+  const petSpecies = String(formData.get("newPetSpecies") ?? "").trim() || "cat";
   const petBreed = String(formData.get("newPetBreed") ?? "").trim();
   const petWeightValue = String(formData.get("newPetWeightKg") ?? "").trim();
   const petTemperamentNote = String(formData.get("newPetTemperamentNote") ?? "").trim();
@@ -141,6 +141,10 @@ async function saveBooking(formData: FormData, actorId: string) {
   if (!bookingType || !startAt || !endAt) {
     throw new Error("Booking data is incomplete");
   }
+
+  if (!["grooming","hotel"].includes(bookingType) || !["none","full","deposit"].includes(paymentCollectionType)
+    || !Number.isFinite(receivedAmount) || receivedAmount < 0 || (paymentCollectionType === "none" && receivedAmount !== 0))
+    throw new Error("กรุณาตรวจประเภทคิวและจำนวนเงิน");
 
   const parsedTotalAmount = normalizeWholeBahtAmount(totalAmountValue ? Number(totalAmountValue) : 0, "Total amount");
   const normalizedReceivedAmount = receivedAmount > 0 ? normalizeWholeBahtAmount(receivedAmount, "Received amount") : receivedAmount;
@@ -157,10 +161,24 @@ async function saveBooking(formData: FormData, actorId: string) {
   } else {
     assertStartBeforeEnd(startAtIso, endAtIso);
   }
-  const combinedNote = combineNotes(note, importedContextNote);
+
 
   const supabase = createAdminClient();
 
+  let roomNote = "";
+  if (bookingType === "hotel" && formData.has("roomPrice")) {
+    const roomIds = [...new Set(formData.getAll("roomId").map(String))];
+    const prices = formData.getAll("roomPrice").map(Number);
+    const deposits = formData.getAll("roomPaid").map(Number);
+    const problem = roomBreakdownError(prices,deposits,totalAmount,normalizedReceivedAmount);
+    if (problem) throw new Error(problem);
+    const {data,error} = await supabase.from("rooms").select("id,code").in("id",roomIds);
+    if (error || data.length !== roomIds.length || prices.length !== roomIds.length) throw new Error("ตรวจห้องพักที่เลือก");
+    roomNote = roomIds.map((id,i)=>data.find(r=>r.id===id)!.code + " · ราคาสุทธิ " + prices[i] + " · รับตอนจอง " + deposits[i]).join("\n");
+  }
+  const combinedNote = combineNotes(note, [importedContextNote,formData.get("hotelDetails"),roomNote].filter(Boolean).join("\n"));
+  const newPets: Array<NamedBookingPet & {id:string}> = [];
+  let newOwner;
   if (customerMode === "new") {
     if (!customerFullName || !petName || !petSpecies) {
       throw new Error("กรุณาระบุชื่อลูกค้า ชื่อสัตว์ และชนิดสัตว์");
@@ -175,76 +193,29 @@ async function saveBooking(formData: FormData, actorId: string) {
     const existingCustomerByPhone = await findCustomerByNormalizedPhone(supabase, customerPhone);
 
     if (existingCustomerByPhone) {
-      customerId = existingCustomerByPhone.id;
-
-      const customerPatch: Record<string, string | null> = {};
-
-      if (customerFullName && existingCustomerByPhone.full_name !== customerFullName) {
-        customerPatch.full_name = customerFullName;
-      }
-
-      if (customerFacebookName && existingCustomerByPhone.facebook_name !== customerFacebookName) {
-        customerPatch.facebook_name = customerFacebookName;
-      }
-
-      if (customerNote && existingCustomerByPhone.note !== customerNote) {
-        customerPatch.note = customerNote;
-      }
-
-      if (Object.keys(customerPatch).length) {
-        const { error: updateCustomerError } = await supabase.from("customers").update(customerPatch).eq("id", customerId);
-
-        if (updateCustomerError) {
-          throw new Error(updateCustomerError.message);
-        }
-      }
-    } else {
-      const { data: newCustomer, error: customerError } = await supabase
-        .from("customers")
-        .insert({
-          full_name: customerFullName,
-          phone: normalizePhone(customerPhone) || null,
-          facebook_name: customerFacebookName || null,
-          note: customerNote || null
-        })
-        .select("id")
-        .single();
-
-      if (customerError || !newCustomer) {
-        if (customerError?.code === "23505") throw new Error("มีลูกค้านี้แล้ว กรุณาค้นหาและเลือกจากลูกค้าเดิม หรือระบุชื่อ Facebook เพื่อแยกคนชื่อซ้ำ");
-        throw new Error(customerError?.message ?? "Unable to create customer");
-      }
-
-      customerId = newCustomer.id;
+      throw new Error("เบอร์นี้มีเจ้าของแล้ว กรุณาค้นหาและเลือกข้อมูลเดิม");
     }
-
-    const resolvedPetIds = await resolveNamedBookingPets([
+    customerId = crypto.randomUUID();
+    newOwner = { full_name:customerFullName, phone:normalizePhone(customerPhone) || null, facebook_name:customerFacebookName || null, note:customerNote || null };
+    const others = formData.getAll("otherSpecies").map(String);
+    const drafts = [
       { name: petName, species: petSpecies, breed: petBreed || undefined, weight_kg: petWeightKg ?? undefined,
         temperament_note: petTemperamentNote || undefined, allergy_note: petAllergyNote || undefined },
-      ...(secondaryPetName ? [{ name: secondaryPetName, species: petSpecies }] : []),
-      ...formData.getAll("newAdditionalPetName").map(String).map((name) => ({ name: name.trim(), species: petSpecies }))
-    ], {
-      async find(name) {
-        const { data, error } = await supabase.from("pets").select("id").eq("customer_id", customerId).eq("name", name).eq("is_active", true).maybeSingle();
-        if (error) throw new Error(error.message);
-        return data?.id ?? null;
-      },
-      async create(pet) {
-        const { data, error } = await supabase.from("pets").insert({ ...pet, customer_id: customerId }).select("id").single();
-        if (error || !data) throw new Error(error?.message ?? "Unable to create pet");
-        return data.id;
-      },
-      async update(id, pet) {
-        const { error } = await supabase.from("pets").update(pet).eq("id", id).eq("customer_id", customerId);
-        if (error) throw new Error(error.message);
-      }
+      ...(secondaryPetName ? [{ name: secondaryPetName, species: others[0] || "cat" }] : []),
+      ...formData.getAll("newAdditionalPetName").map(String).map((name,i) => ({ name: name.trim(), species: others[i+1] || "cat" }))
+    ];
+    if (drafts.length > 5 || drafts.some(p => !["dog","cat"].includes(p.species) || !p.name.trim() || /[／/]/.test(p.name))) throw new Error("แยกชื่อสัตว์แต่ละตัว สูงสุด 5 ตัวต่อบิล");
+    const resolvedPetIds = drafts.map(p => {
+      const id = crypto.randomUUID();
+      newPets.push({...p,id});
+      return id;
     });
     petId = resolvedPetIds[0];
     secondaryPetId = resolvedPetIds[1] ?? "";
     additionalPetIds = resolvedPetIds.slice(2);
   }
 
-  if (!customerId || !petId) {
+  if (!customerId || (!petId && !formData.has("extraName"))) {
     throw new Error("Please select or create a customer and pet");
   }
 
@@ -259,57 +230,57 @@ async function saveBooking(formData: FormData, actorId: string) {
     throw new Error(paymentDraft.message);
   }
 
-  let items:
-    | {
-        serviceId: string;
-        qty: number;
-        unitPrice: number;
-        durationMinutes: number;
-      }[]
-    | undefined;
-
-  if (bookingType === "grooming" && !serviceId) {
-    throw new Error("Please select a service");
+  const existing = [petId, secondaryPetId, ...additionalPetIds].filter(Boolean);
+  const extra = formData.getAll("extraName").map(name => String(name).trim());
+  const species = formData.getAll("extraSpecies").map(String);
+  if (extra.length) {
+    if (customerMode !== "existing" || existing.length + extra.length > 5 || extra.some((n,i) => !n || /[／/]/.test(n) || !["dog","cat"].includes(species[i])))
+      throw new Error("ตรวจชื่อและชนิดสัตว์ใหม่ สูงสุด 5 ตัวต่อบิล");
+    const {data,error} = await supabase.from("pets").select("name").eq("customer_id",customerId).eq("is_active",true);
+    if (error) throw new Error(error.message);
+    if (data.some(p => extra.some(name => name.toLowerCase() === p.name.trim().toLowerCase())))
+      throw new Error("มีสัตว์ชื่อนี้แล้ว กรุณาเลือกจากสัตว์เดิม");
+    for (const [i,name] of extra.entries()) {
+      const id = crypto.randomUUID();
+      newPets.push({id,name,species:species[i]});
+      existing.push(id);
+    }
+    petId = existing[0];
+    secondaryPetId = existing[1] ?? "";
+    additionalPetIds = existing.slice(2);
+  }
+  const allocation = bookingType === "grooming" ? remapDraftGroomingPets(parseGroomingAllocation(formData.get("groomingAllocation")), existing) : null;
+  const items: {serviceId:string;qty:number;unitPrice:number;durationMinutes:number;note?:string}[] = [];
+  const weights = formData.getAll("jobWeight").map(v => v ? Number(v) : null);
+  if (weights.some(v => v !== null && (!Number.isFinite(v) || v <= 0 || v >= 1000))) throw new Error("น้ำหนักไม่ถูกต้อง");
+  if (bookingType === "grooming" || serviceId) {
+    const {data,error} = await supabase.from("services").select("id,name,category,price,duration_minutes").eq("is_active",true);
+    if (error) throw new Error(error.message);
+    if (bookingType === "hotel") {
+      const service = data.find(s => s.id === serviceId && s.category === "hotel");
+      if (!service) throw new Error("เลือกแพ็กเกจโรงแรมใหม่");
+      items.push({serviceId,qty:1,unitPrice:service.price,durationMinutes:service.duration_minutes});
+    } else {
+      const choices = groomingOptions(data);
+      const ids = formData.getAll("serviceId").map(String);
+      const details = formData.getAll("serviceDetails").map(String);
+      const pets = allocation && isPerPetAllocation(allocation) ? allocation.pets : null;
+      if (!performedById || ids.length !== existing.length || (existing.length > 1 && !pets) ||
+          (pets && (pets[0].performedById !== performedById || pets[0].secondaryPerformedById !== (secondaryPerformedById || null))))
+        throw new Error("ระบุบริการ ราคา และพนักงานให้ครบทุกตัว");
+      existing.forEach((id,i) => {
+        const option = choices.find(o => o.id === ids[i]);
+        const job = pets?.find(p => p.petId === id);
+        const stages = job ? job.allocation : allocation && !isPerPetAllocation(allocation) ? allocation : null;
+        if (!option || option.profile !== (stages?.profile ?? null)) throw new Error("ตรวจประเภทบริการและขั้นตอนของตัวที่ " + (i+1));
+        option.services.forEach((service,k) => items.push({ serviceId:service.id, qty:1, durationMinutes:service.duration_minutes,
+          unitPrice:k ? 0 : job?.amount ?? totalAmount, note:[id,details[i]].filter(Boolean).join(" · ") }));
+      });
+    }
   }
 
-  if (bookingType === "grooming" && !performedById) {
-    throw new Error("กรุณาเลือกพนักงานผู้ให้บริการ");
-  }
-
-
-  if (serviceId) {
-    const { data: service, error } = await supabase
-      .from("services")
-      .select("id, price, duration_minutes, category")
-      .eq("id", serviceId)
-      .single();
-
-    if (error || !service) {
-      throw new Error(error?.message ?? "Service not found");
-    }
-
-    if (bookingType === "grooming" && service.category === "hotel") {
-      throw new Error("Selected service does not match booking type");
-    }
-
-    if (bookingType === "hotel" && service.category !== "hotel") {
-      throw new Error("Selected service does not match booking type");
-    }
-
-    items = [
-      {
-        serviceId: service.id,
-        qty: 1,
-        unitPrice: service.price,
-        durationMinutes: service.duration_minutes
-      }
-    ];
-  }
-
-  let bookingId: string | null = null;
-
-  try {
-    bookingId = await createBookingRecord({
+  const bookingId = await createBookingRecord({
+      payment: { paid: normalizedReceivedAmount, method: paymentMethod, payment_date: String(formData.get("receivedDate") || "") || null, note: paymentNote },
       bookingType: bookingType as "grooming" | "hotel",
       customerId,
       petId,
@@ -325,27 +296,11 @@ async function saveBooking(formData: FormData, actorId: string) {
       items,
       actorUserId: actorId,
       performedById: bookingType === "grooming" ? performedById || null : null,
-      groomingAllocation: bookingType === "grooming" ? remapDraftGroomingPets(parseGroomingAllocation(formData.get("groomingAllocation")), [petId, secondaryPetId, ...additionalPetIds].filter(Boolean)) : null,
+      groomingAllocation: allocation, weights, newPets, newOwner,
       secondaryPerformedById: bookingType === "grooming" ? secondaryPerformedById || null : null
     });
 
-    if (paymentCollectionType !== "none" && normalizedReceivedAmount > 0) {
-      await createOrUpdateBookingPayment({
-        bookingId,
-        amount: normalizedReceivedAmount,
-        method: paymentMethod,
-        note: paymentNote || (paymentCollectionType === "deposit" ? "Deposit received during booking creation" : "Paid in full during booking creation"),
-        actorUserId: actorId
-      });
-    }
-  } catch (error) {
-    if (bookingId) {
-      await deleteBookingRecord(bookingId);
-    }
-
-    throw error;
-  }
-
+  if (normalizedReceivedAmount) revalidateFinanceSurfaces({ includeReport: true });
   revalidateBookingCreationSurfaces();
   return bookingId;
 }

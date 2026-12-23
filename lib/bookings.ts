@@ -25,6 +25,11 @@ export type BookingItemInput = {
 };
 
 export type CreateBookingInput = {
+  newOwner?: { full_name: string; phone?: string | null; facebook_name?: string | null; note?: string | null };
+  newPets?: Array<import("@/lib/booking-import-pets").NamedBookingPet & { id:string }>;
+  worksheet?: boolean;
+  weights?: (number | null)[];
+  payment?: { paid: number; method: string; payment_date: string | null; note: string };
   petRooms?: string[] | null;
   estimate?: number | null;
   bookingType: BookingType;
@@ -364,7 +369,8 @@ export async function getBookingDetail(bookingId: string): Promise<BookingDetail
         fourth_pets:pets!bookings_fourth_pet_id_fkey(id, name),
         fifth_pets:pets!bookings_fifth_pet_id_fkey(id, name),
         rooms!bookings_room_id_fkey(name),
-        booking_items(services(name)),
+        booking_items(note,services(name)),
+        cash_transactions(transaction_type,payment_date:transaction_date,amount,payment_method),
         performer:app_users!bookings_performed_by_fkey(full_name),
         secondary_performer:app_users!bookings_secondary_performed_by_fkey(full_name),
         booking_payments(id, booking_id, amount, method, status, reference_no, receipt_no, receipt_issued_at, paid_at, note)
@@ -399,6 +405,7 @@ export async function getBookingDetail(bookingId: string): Promise<BookingDetail
 
   return {
     booking_id: data.id,
+    receipts: data.cash_transactions.filter(row => row.transaction_type === "income").sort((a,b)=>a.payment_date.localeCompare(b.payment_date)),
     pets: [primaryPet, secondaryPet, thirdPet, fourthPet, fifthPet].filter((pet): pet is NonNullable<typeof pet> => Boolean(pet)).map((pet) => ({ id: pet.id, name: pet.name })),
     booking_no: data.booking_no,
     booking_type: data.booking_type as BookingType,
@@ -413,7 +420,12 @@ export async function getBookingDetail(bookingId: string): Promise<BookingDetail
     room_name: roomSummary || room?.name || null,
     services_summary:
       data.booking_items
-        ?.map((item) => toSingle(item.services)?.name)
+        ?.map((item) => {
+          const service = toSingle(item.services)?.name;
+          const [id,...details] = item.note?.split(" · ") ?? [];
+          const pet = petList.find(p => p?.id === id);
+          return pet ? [pet.name,service,...details].filter(Boolean).join(" · ") : service;
+        })
         .filter((name): name is string => Boolean(name))
         .sort((left, right) => left.localeCompare(right))
         .join(", ") ?? "",
@@ -584,7 +596,15 @@ export async function createBookingRecord(input: CreateBookingInput): Promise<st
     throw new Error("กรุณาเลือกสัตว์เลี้ยงคนละตัว");
   }
 
-  const { data: bookingId, error } = await supabase.rpc("create_booking_with_rooms", {
+  const { data: bookingId, error } = await supabase.rpc("create_booking_checkout", {
+    checkout: {
+      weights: input.weights, mode: input.worksheet ? "finish" : "create", expectedPaid: 0, expectedTotal: input.totalAmount, total: input.totalAmount,
+      actor: input.actorUserId, paid: 0, ...input.payment,
+      performedById: input.performedById, secondaryPerformedById: input.secondaryPerformedById,
+      groomingAllocation: allocation
+    },
+    draft: {
+    newOwner: input.newOwner, newPets: input.newPets, worksheet: input.worksheet,
     p_pet_rooms: input.petRooms ?? null,
     p_estimate: input.estimate ?? null,
     p_booking_type: input.bookingType,
@@ -607,23 +627,11 @@ export async function createBookingRecord(input: CreateBookingInput): Promise<st
       duration_minutes: item.durationMinutes,
       note: item.note ?? null
     }))
+    }
   });
 
   if (error || !bookingId) {
     throw new Error(formatCreateBookingError(error));
-  }
-
-  if (input.performedById || input.secondaryPerformedById || allocation) {
-    const { error: performerError } = await supabase
-      .from("bookings")
-      .update({ performed_by: allocation && isPerPetAllocation(allocation) ? allocation.pets[0].performedById : input.performedById ?? null,
-        secondary_performed_by: allocation && isPerPetAllocation(allocation) ? allocation.pets[0].secondaryPerformedById : input.secondaryPerformedById ?? null, grooming_allocation: allocation })
-      .eq("id", bookingId);
-
-    if (performerError) {
-      await supabase.from("bookings").delete().eq("id", bookingId);
-      throw new Error(performerError.message);
-    }
   }
 
   return bookingId as string;

@@ -1,6 +1,8 @@
 "use client";
 
 import { BookingStaffFields } from "@/components/forms/booking-staff-fields";
+import { assignStages, buildDefaultDateRange, groomingOptions, nextDay, roomBreakdownError, type Work } from "@/lib/booking-options";
+import { GROOMING_PROFILES } from "@/lib/grooming-allocation";
 import { DRAFT_PET_IDS } from "@/lib/booking-import-pets";
 
 import { Plus } from "lucide-react";
@@ -55,40 +57,6 @@ const HALF_HOUR_TIME_OPTIONS = Array.from({ length: 48 }, (_, index) => {
   const minute = index % 2 === 0 ? "00" : "30";
   return `${hour}:${minute}`;
 });
-
-function roundToHalfHour(date: Date) {
-  const next = new Date(date);
-  next.setSeconds(0, 0);
-  const minutes = next.getMinutes();
-  const roundedMinutes = minutes <= 30 ? 30 : 60;
-  next.setMinutes(roundedMinutes);
-
-  if (roundedMinutes === 60) {
-    next.setHours(next.getHours() + 1, 0, 0, 0);
-  }
-
-  return next;
-}
-
-function toDateTimeLocalValue(date: Date) {
-  const year = date.getFullYear();
-  const month = String(date.getMonth() + 1).padStart(2, "0");
-  const day = String(date.getDate()).padStart(2, "0");
-  const hours = String(date.getHours()).padStart(2, "0");
-  const minutes = String(date.getMinutes()).padStart(2, "0");
-  return `${year}-${month}-${day}T${hours}:${minutes}`;
-}
-
-function buildDefaultDateRange() {
-  const start = roundToHalfHour(new Date());
-  const end = new Date(start);
-  end.setHours(end.getHours() + 1);
-
-  return {
-    startAt: toDateTimeLocalValue(start),
-    endAt: toDateTimeLocalValue(end)
-  };
-}
 
 function getDatePart(value: string) {
   return value.split("T")[0] ?? "";
@@ -229,13 +197,13 @@ function findMatchingService(serviceText: string, services: Service[]) {
   if (looseMatches.length > 1 || exactMatches.length > 1) {
     return {
       matchedService: null,
-      warnings: [`พบหลายบริการที่ใกล้เคียงกับ "${serviceText}" กรุณาเลือกบริการหลักเอง`]
+      warnings: [`พบหลายบริการที่ใกล้เคียงกับ "${serviceText}" กรุณาเลือกประเภทบริการเอง`]
     };
   }
 
   return {
     matchedService: null,
-    warnings: [`ยังจับคู่บริการจากข้อความ "${serviceText}" ไม่ได้ กรุณาเลือกบริการหลักเอง`]
+    warnings: [`ยังจับคู่บริการจากข้อความ "${serviceText}" ไม่ได้ กรุณาเลือกประเภทบริการเอง`]
   };
 }
 
@@ -311,29 +279,30 @@ export function BookingForm({ initialCustomers, initialPets = [], rooms, service
   const router = useRouter();
   const formRef = useRef<HTMLFormElement>(null);
   const [missing, setMissing] = useState("");
-  const [performedById, setPerformedById] = useState("");
-  const [staffDefault, setStaffDefault] = useState("");
+  const defaultsByName = staffOptions.filter(person => person.full_name.trim() === "นัท");
+  const defaultStaff = defaultsByName.length === 1 ? defaultsByName[0].id : "";
+  const [work, setWork] = useState<Record<string, Partial<Work>>>({});
+  const [extraSpecies, setExtraSpecies] = useState("cat");
+  const [extraNames, setExtraNames] = useState<string[]>([]);
+  const [manualEnd, setManualEnd] = useState("");
   const [estimate, setEstimate] = useState("500");
+  const [splitRooms,setSplitRooms] = useState(false);
+  const [roomAmounts,setRoomAmounts] = useState<Record<string,{price?:string;paid?:string}>>({});
+  const [extras, setExtras] = useState("");
+  const [discount, setDiscount] = useState("");
   const [otherRooms, setOtherRooms] = useState<string[]>([]);
-  useEffect(() => {
-    const saved = localStorage.getItem("moku.primaryStaff");
-    if (saved && staffOptions.some(person => person.id === saved)) {
-      const timer = setTimeout(() => { setStaffDefault(saved); setPerformedById(saved); }, 0);
-      return () => clearTimeout(timer);
-    }
-  }, [staffOptions]);
   const { showToast } = useToast();
   const defaults = useMemo(() => buildDefaultDateRange(), []);
   const [customers, setCustomers] = useState<Customer[]>(initialCustomers);
   const [pets, setPets] = useState<Pet[]>(initialPets);
-  const hasExistingCustomers = customers.length > 0;
+
 
   const groomingServices = useMemo(() => services.filter((service) => service.category !== "hotel"), [services]);
   const hotelServices = useMemo(() => services.filter((service) => service.category === "hotel"), [services]);
   const roomById = useMemo(() => new Map(rooms.map((room) => [room.id, room])), [rooms]);
 
   const [bookingType, setBookingType] = useState<"grooming" | "hotel">(repeatDraft?.bookingType ?? "grooming");
-  const [customerMode, setCustomerMode] = useState<"existing" | "new">(repeatDraft || hasExistingCustomers ? "existing" : "new");
+  const [customerMode, setCustomerMode] = useState<"existing" | "new">("existing");
   const [customerSearch, setCustomerSearch] = useState(repeatDraft?.customerName ?? "");
   const [customerLookupStatus, setCustomerLookupStatus] = useState<"idle" | "loading" | "ready" | "error">("idle");
   const [petLookupStatus, setPetLookupStatus] = useState<"idle" | "loading" | "ready" | "error">("idle");
@@ -345,7 +314,6 @@ export function BookingForm({ initialCustomers, initialPets = [], rooms, service
   const [roomId, setRoomId] = useState("");
   const [serviceId, setServiceId] = useState(repeatDraft?.serviceId ?? "");
 
-  const [secondaryPerformedById, setSecondaryPerformedById] = useState("");
   const [startAt, setStartAt] = useState(repeatDraft?.bookingType === "hotel" ? getDatePart(defaults.startAt) + "T00:00" : defaults.startAt);
   const [endAt, setEndAt] = useState(defaults.endAt);
   const [manualTotalAmount, setManualTotalAmount] = useState(repeatDraft?.totalAmount ? String(repeatDraft.totalAmount) : "");
@@ -354,6 +322,7 @@ export function BookingForm({ initialCustomers, initialPets = [], rooms, service
   const [paymentCollectionType, setPaymentCollectionType] = useState<PaymentCollectionType>("none");
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>("transfer");
   const [receivedAmount, setReceivedAmount] = useState("");
+  const [receivedDate, setReceivedDate] = useState(getDatePart(defaults.startAt));
   const [paymentNote, setPaymentNote] = useState("");
   const [customerFullName, setCustomerFullName] = useState("");
   const [customerPhone, setCustomerPhone] = useState("");
@@ -392,10 +361,6 @@ export function BookingForm({ initialCustomers, initialPets = [], rooms, service
     let active = true;
     const normalizedSearch = customerSearch.trim();
 
-    if (normalizedSearch.length === 1) {
-      return;
-    }
-
     const timer = window.setTimeout(async () => {
       setCustomerLookupStatus("loading");
 
@@ -424,67 +389,6 @@ export function BookingForm({ initialCustomers, initialPets = [], rooms, service
   const filteredCustomers = useMemo(() => {
     return customers;
   }, [customers]);
-
-  useEffect(() => {
-    if (!hasExistingCustomers && customerMode !== "new") {
-      const timer = window.setTimeout(() => {
-        setCustomerMode("new");
-      }, 0);
-
-      return () => window.clearTimeout(timer);
-    }
-  }, [customerMode, hasExistingCustomers]);
-
-  useEffect(() => {
-    if (customerMode !== "existing") {
-      return;
-    }
-
-    if (!customerSearch.trim()) {
-      return;
-    }
-
-    if (customerLookupStatus !== "loading" && filteredCustomers.length === 0) {
-      const importDraft = importPreview?.data;
-      const draft = parseCustomerSearchDraft(customerSearch);
-      const nextCustomerFullName =
-        !customerFullName.trim() && importDraft?.customerName
-          ? importDraft.customerName
-          : !customerFullName.trim() && !importDraft?.customerName && draft.customerFullName
-            ? draft.customerFullName
-            : null;
-      const nextCustomerPhone =
-        !customerPhone.trim() && importDraft?.phone
-          ? importDraft.phone
-          : !customerPhone.trim() && !importDraft?.phone && draft.customerPhone
-            ? draft.customerPhone
-            : null;
-      const nextPetName =
-        !newPetName.trim() && importDraft?.petName
-          ? importDraft.petNames[0]
-          : !newPetName.trim() && !importDraft?.petName && draft.petName
-            ? draft.petName
-            : null;
-
-      const timer = window.setTimeout(() => {
-        if (nextCustomerFullName) {
-          setCustomerFullName(nextCustomerFullName);
-        }
-
-        if (nextCustomerPhone) {
-          setCustomerPhone(nextCustomerPhone);
-        }
-
-        if (nextPetName) {
-          setNewPetName(nextPetName);
-        }
-
-        setCustomerMode("new");
-      }, 0);
-
-      return () => window.clearTimeout(timer);
-    }
-  }, [customerFullName, customerLookupStatus, customerMode, customerPhone, customerSearch, filteredCustomers.length, importPreview, newPetName]);
 
   const resolvedCustomerId =
     customerMode === "existing" && filteredCustomers.some((customer) => customer.id === customerId) ? customerId : "";
@@ -540,11 +444,6 @@ export function BookingForm({ initialCustomers, initialPets = [], rooms, service
 
   const resolvedSecondaryPetId = availableSecondaryPets.some((pet) => pet.id === secondaryPetId) ? secondaryPetId : "";
 
-  const selectedService = useMemo(
-    () => groomingServices.find((service) => service.id === serviceId) ?? hotelServices.find((service) => service.id === serviceId) ?? null,
-    [groomingServices, hotelServices, serviceId]
-  );
-
   const resolvedCustomer = customers.find((customer) => customer.id === resolvedCustomerId) ?? null;
   const resolvedPrimaryPet = availablePrimaryPets.find((pet) => pet.id === resolvedPrimaryPetId) ?? null;
   const resolvedSecondaryPet = availableSecondaryPets.find((pet) => pet.id === resolvedSecondaryPetId) ?? null;
@@ -554,7 +453,7 @@ export function BookingForm({ initialCustomers, initialPets = [], rooms, service
   const canAddSecondaryPet = Boolean(resolvedPrimaryPetId && availableSecondaryPets.length);
 
   useEffect(() => {
-    if (customerMode !== "existing" || !showSecondaryPet || canAddSecondaryPet) {
+    if (customerMode !== "existing" || petLookupStatus === "loading" || !showSecondaryPet || canAddSecondaryPet) {
       return;
     }
 
@@ -566,35 +465,7 @@ export function BookingForm({ initialCustomers, initialPets = [], rooms, service
     }, 0);
 
     return () => window.clearTimeout(timer);
-  }, [canAddSecondaryPet, customerMode, showSecondaryPet]);
-
-  const effectiveEndAt = useMemo(() => {
-    if (!isGrooming) {
-      return getDatePart(endAt) + "T00:00";
-    }
-
-    const durationMinutes = selectedService?.duration_minutes ?? 60;
-    const nextEnd = new Date(startAt);
-
-    if (Number.isNaN(nextEnd.getTime())) {
-      return endAt;
-    }
-
-    nextEnd.setMinutes(nextEnd.getMinutes() + durationMinutes);
-    return toDateTimeLocalValue(nextEnd);
-  }, [endAt, isGrooming, selectedService?.duration_minutes, startAt]);
-
-  const computedTotalAmount = manualTotalAmount;
-  const totalAmountNumber = Number(computedTotalAmount || 0);
-  const receivedAmountNumber = Number(receivedAmount || 0);
-  const selectedPetCount = (showSecondaryPet ? (customerMode === "existing" ? additionalPetIds.filter(Boolean).length : additionalPetNames.filter((name) => name.trim()).length) : 0) + (customerMode === "existing" ? (showSecondaryPet && resolvedSecondaryPetId ? 2 : 1) : (showSecondaryPet && newSecondaryPetName.trim() ? 2 : 1));
-  const hotelDateValidation = validateHotelStayDates(startAt, effectiveEndAt);
-  const paymentValidation = validatePaymentDraft({
-    showPaymentNow,
-    paymentCollectionType,
-    totalAmount: totalAmountNumber,
-    receivedAmount: receivedAmountNumber
-  });
+  }, [canAddSecondaryPet, customerMode, petLookupStatus, showSecondaryPet]);
 
   const groomingPetIds = useMemo(() => {
     if (customerMode !== "existing") {
@@ -603,6 +474,40 @@ export function BookingForm({ initialCustomers, initialPets = [], rooms, service
 
     return [resolvedPrimaryPetId, showSecondaryPet ? resolvedSecondaryPetId : "", ...(showSecondaryPet ? additionalPetIds : [])].filter(Boolean);
   }, [customerMode, resolvedPrimaryPetId, resolvedSecondaryPetId, showSecondaryPet, additionalPetIds]);
+
+  const petLabels = customerMode === "existing"
+    ? [...groomingPetIds.map(id => availablePrimaryPets.find(pet => pet.id === id)?.name || ""), ...extraNames]
+    : [newPetName, ...(showSecondaryPet ? [newSecondaryPetName, ...additionalPetNames] : [])];
+  const selectedPetCount = Math.max(1,petLabels.length);
+  const options = groomingOptions(groomingServices);
+  const jobs = petLabels.map((name,i) => {
+    const id = groomingPetIds[i] ?? DRAFT_PET_IDS[i];
+    const draft: Work = { service: i === 0 ? serviceId : "", amount: "", weight: "", details: "",
+      primary: defaultStaff, secondary: "", workers: {}, ...work[id] };
+    const option = options.find(o => o.id === draft.service);
+    const allocation = assignStages(option?.profile ?? null,draft);
+    return { id, name, draft, option, allocation };
+  });
+  const performedById = jobs[0]?.draft.primary || "";
+  const selectedService = jobs[0]?.option;
+  const duration = jobs.reduce((sum,j) => sum + (j.option?.duration ?? 60),0);
+  const effectiveEndAt = !isGrooming ? getDatePart(endAt) + "T00:00" :
+    manualEnd ? getDatePart(startAt) + "T" + manualEnd :
+    startAt ? new Date(Date.parse(startAt + "Z") + duration * 60000).toISOString().slice(0,16) : "";
+  const multi = isGrooming && jobs.length > 1;
+  const completePrices = jobs.every(j => j.draft.amount !== "");
+  const computedTotalAmount = multi ? String(jobs.reduce((sum,j) => sum + Number(j.draft.amount),0)) : manualTotalAmount;
+  const totalAmountNumber = Number(computedTotalAmount || 0);
+  const paymentValue = paymentCollectionType === "full" ? computedTotalAmount : receivedAmount;
+  const receivedAmountNumber = showPaymentNow ? Number(paymentValue || 0) : 0;
+  const estimateTotal = Number(estimate) * selectedPetCount;
+  const hotelDateValidation = validateHotelStayDates(startAt, effectiveEndAt);
+  const paymentValidation = validatePaymentDraft({
+    showPaymentNow,
+    paymentCollectionType,
+    totalAmount: totalAmountNumber,
+    receivedAmount: receivedAmountNumber
+  });
 
   const availableRoomChoices = useMemo(
     () =>
@@ -614,10 +519,19 @@ export function BookingForm({ initialCustomers, initialPets = [], rooms, service
   );
 
   const eligibleRooms = availableRoomChoices;
-  const petLabels = customerMode === "existing"
-    ? groomingPetIds.map(id => availablePrimaryPets.find(pet => pet.id === id)?.name)
-    : [newPetName, newSecondaryPetName, ...additionalPetNames];
   const assignments = Array.from({ length: selectedPetCount }, (_, i) => i === 0 ? roomId : otherRooms[i - 1] || roomId);
+  const nights = Math.max(0,(Date.parse(getDatePart(effectiveEndAt))-Date.parse(getDatePart(startAt)))/86400000);
+  const roomRates = [...new Set(assignments)].map(id => eligibleRooms.find(r => r.room_id === id)).filter(r => !!r);
+  const packageRate = hotelServices.find(s => s.id === serviceId)?.price;
+  const hotelQuote = roomRates.reduce((sum,r) => sum + Number(packageRate ?? r.nightly_rate) * nights,0) + Number(extras) - Number(discount);
+  const split = isHotel && splitRooms && roomRates.length > 1;
+  const breakdown = roomRates.map(room => {
+    const price = roomAmounts[room.room_id]?.price ?? String(Number(packageRate ?? room.nightly_rate)*nights);
+    const paid = !showPaymentNow || paymentCollectionType === "none" ? "0" :
+      paymentCollectionType === "full" ? price : roomAmounts[room.room_id]?.paid ?? "";
+    return {room,price,paid};
+  });
+  const roomError = split ? roomBreakdownError(breakdown.map(r=>Number(r.price)),breakdown.map(r=>Number(r.paid)),totalAmountNumber,receivedAmountNumber) : "";
   const roomSummary = assignments.map((id, i) => (petLabels[i] || "ตัวที่ " + (i + 1)) + " · " + (eligibleRooms.find(r => r.room_id === id)?.code || "เลือกห้อง")).join(" / ");
   const displayedEligibleRooms = isHotel && hotelDateValidation.ok ? eligibleRooms : [];
 
@@ -693,7 +607,7 @@ export function BookingForm({ initialCustomers, initialPets = [], rooms, service
       return;
     }
 
-    if (customerMode === "existing" && !resolvedPrimaryPetId) {
+    if (customerMode === "existing" && !resolvedPrimaryPetId && !extraNames.length) {
       return;
     }
 
@@ -739,12 +653,15 @@ export function BookingForm({ initialCustomers, initialPets = [], rooms, service
       active = false;
       window.clearTimeout(timer);
     };
-  }, [customerMode, effectiveEndAt, groomingPetIds, isGrooming, resolvedPrimaryPetId, startAt]);
+  }, [customerMode, effectiveEndAt, groomingPetIds, isGrooming, resolvedPrimaryPetId, startAt, extraNames.length]);
 
   async function applyImportedCustomer(data: ImportedBookingChatData) {
     const lookupQuery = data.phone || data.customerName || data.petName;
     const nextCustomers = await searchCustomers(lookupQuery, 50);
-    const matchedCustomer = nextCustomers.find((customer) => data.normalizedPhone && normalizePhone(customer.phone ?? "") === data.normalizedPhone) ?? null;
+    const matches = nextCustomers.filter(customer => data.normalizedPhone
+      ? normalizePhone(customer.phone ?? "") === data.normalizedPhone
+      : customer.full_name.trim() === data.customerName.trim());
+    const matchedCustomer = matches.length === 1 ? matches[0] : null;
     const matchedCustomerPets = matchedCustomer ? await getCustomerPets(matchedCustomer.id) : [];
     const matchedPets = data.petNames.map((name) => matchedCustomerPets.find((pet) => pet.name.trim().toLowerCase() === name.toLowerCase()) ?? null);
 
@@ -758,20 +675,31 @@ export function BookingForm({ initialCustomers, initialPets = [], rooms, service
     setAdditionalPetNames(data.petNames.slice(2));
     setAdditionalPetIds([]);
     setNewSecondaryPetName(data.petNames[1] ?? "");
-    if (matchedCustomer && matchedPets.every((pet) => pet !== null)) {
+    setExtraNames([]);
+    setExtraSpecies(data.speciesHint ?? "cat");
+    if (matches.length > 1) {
+      setCustomerMode("existing");
+      setCustomerId("");
+      setImportError("พบเจ้าของหลายคน กรุณาเลือกลูกค้าและสัตว์ด้วยตนเอง");
+      return;
+    }
+    if (matchedCustomer) {
+      const known = matchedPets.filter(p => !!p);
+      setExtraNames(data.petNames.filter((_,i)=>!matchedPets[i]));
+      setShowSecondaryPet(known.length > 1);
       setCustomerMode("existing");
       setCustomerId(matchedCustomer.id);
-      setPrimaryPetId(matchedPets[0]!.id);
-      setSecondaryPetId(matchedPets[1]?.id ?? "");
-      setAdditionalPetIds(matchedPets.slice(2).map((pet) => pet!.id));
+      setPrimaryPetId(known[0]?.id ?? "");
+      setSecondaryPetId(known[1]?.id ?? "");
+      setAdditionalPetIds(known.slice(2).map((pet) => pet!.id));
       return;
     }
 
     setCustomerMode("new");
-    setCustomerFullName(matchedCustomer?.full_name ?? data.customerName);
-    setCustomerPhone(matchedCustomer?.phone ?? data.phone);
-    setCustomerFacebookName(matchedCustomer?.facebook_name ?? "");
-    setCustomerNote(matchedCustomer?.note ?? "");
+    setCustomerFullName(data.customerName);
+    setCustomerPhone(data.phone);
+    setCustomerFacebookName("");
+    setCustomerNote("");
     setNewPetName(data.petNames[0]);
     setNewPetSpecies(data.speciesHint ?? "cat");
   }
@@ -802,7 +730,8 @@ export function BookingForm({ initialCustomers, initialPets = [], rooms, service
       await applyImportedCustomer(data);
     } catch {
       warnings.push("ยังค้นหาข้อมูลเดิมไม่ได้ กรุณาตรวจชื่อลูกค้าและสัตว์เลี้ยงก่อนบันทึก");
-      setCustomerMode("new");
+      setCustomerMode("existing");
+      setCustomerId("");
       setCustomerFullName(data.customerName);
       setCustomerPhone(data.phone);
       setNewPetName(data.petNames[0]);
@@ -832,7 +761,7 @@ export function BookingForm({ initialCustomers, initialPets = [], rooms, service
 
       const serviceMatch = findMatchingService(data.serviceText, services);
       warnings.push(...serviceMatch.warnings);
-      setServiceId(serviceMatch.matchedService?.id ?? "");
+      setWork({}); setManualEnd(""); setServiceId(options.find(o => o.name.replace(/\s/g,"") === data.serviceText.replace(/\s/g,""))?.id ?? serviceMatch.matchedService?.id ?? "");
       setManualTotalAmount(data.totalAmount ? String(data.totalAmount) : "");
     } else {
       setServiceId("");
@@ -857,6 +786,7 @@ export function BookingForm({ initialCustomers, initialPets = [], rooms, service
   async function handleSubmit(formData: FormData) {
     setFormError("");
     setFormSuccess("");
+    if (!isReviewOpen || !canSubmit || missing) { setIsReviewOpen(true); return; }
 
     try {
       const result = await createBooking(formData);
@@ -891,6 +821,7 @@ export function BookingForm({ initialCustomers, initialPets = [], rooms, service
     }
 
     setStartAt(combineDateAndTime(datePart, hotelCheckInTime));
+    setEndAt(nextDay(datePart) + "T00:00");
   }
 
   function updateHotelCheckOutDate(datePart: string) {
@@ -903,13 +834,13 @@ export function BookingForm({ initialCustomers, initialPets = [], rooms, service
 
   const customerReady =
     customerMode === "existing"
-      ? Boolean(resolvedCustomerId && resolvedPrimaryPetId && (!showSecondaryPet || !additionalPetIds.length || (resolvedSecondaryPetId && additionalPetIds.every((id) => availablePrimaryPets.some((pet) => pet.id === id)))))
+      ? Boolean(resolvedCustomerId && (resolvedPrimaryPetId || extraNames.length) && (!showSecondaryPet || !additionalPetIds.length || (resolvedSecondaryPetId && additionalPetIds.every((id) => availablePrimaryPets.some((pet) => pet.id === id)))))
       : Boolean(customerFullName && newPetName && newPetSpecies && (!showSecondaryPet || (newSecondaryPetName.trim() && additionalPetNames.every((name) => name.trim()))));
 
   const customerStatusMessage =
     customerMode === "existing"
-      ? resolvedCustomer && resolvedPrimaryPet
-        ? `พร้อมใช้ข้อมูล ${resolvedCustomer.full_name} / ${resolvedPrimaryPet.name}`
+      ? resolvedCustomer && (resolvedPrimaryPet || extraNames.length)
+        ? `พร้อมใช้ข้อมูล ${resolvedCustomer.full_name} / ${petLabels.join(" / ")}`
         : "กรุณาเลือกลูกค้าและสัตว์เลี้ยง"
       : customerFullName && newPetName
         ? `พร้อมสร้างข้อมูลใหม่ให้ ${customerFullName} / ${newPetName}`
@@ -986,17 +917,23 @@ export function BookingForm({ initialCustomers, initialPets = [], rooms, service
     return { ok: false, blocking: true, message: "กำลังรอเช็กคิว grooming" };
   })();
 
+  const staffName = (id:string) => staffOptions.find(p => p.id === id)?.full_name || "ยังไม่เลือก";
   const bookingSummaryItems = [
+    ...(isGrooming ? jobs.map(j => ({ label: j.name, value: [
+      j.option?.name, j.draft.details, (multi ? j.draft.amount : manualTotalAmount) || "รอสรุปราคา",
+      staffName(j.draft.primary), j.draft.secondary && staffName(j.draft.secondary),
+      ...(j.allocation ? GROOMING_PROFILES[j.allocation.profile].map(stage => stage.label + " " + j.allocation!.stages[stage.key].map(staffName).join("+")) : [])
+    ].filter(Boolean).join(" · ") })) : []),
+    ...(split ? breakdown.map(r=>({label:r.room.code,value:"ราคา " + r.price + " · รับ " + r.paid + " · เหลือ " + (Number(r.price)-Number(r.paid))})) : []),
+    ...(receivedAmountNumber ? [{label:"วันที่รับเงินจริง",value:receivedDate + " · " + paymentMethod}] : []),
+    {label:"รับใหม่ / คงเหลือ",value:receivedAmountNumber + " / " + paymentValidation.remainingAmount + " บาท"},
     {
       label: "ลูกค้า",
       value: customerMode === "existing" ? resolvedCustomer?.full_name || "ยังไม่เลือก" : customerFullName || "ยังไม่กรอก"
     },
     {
       label: "สัตว์เลี้ยง",
-      value:
-        customerMode === "existing"
-          ? [resolvedPrimaryPet?.name, showSecondaryPet ? resolvedSecondaryPet?.name : "", ...(showSecondaryPet ? availablePrimaryPets.filter((pet) => additionalPetIds.includes(pet.id)).map((pet) => pet.name) : [])].filter(Boolean).join(", ") || "ยังไม่เลือก"
-          : [newPetName, showSecondaryPet ? newSecondaryPetName : "", ...(showSecondaryPet ? additionalPetNames : [])].filter(Boolean).join(" / ") || "ยังไม่กรอก"
+      value: petLabels.filter(Boolean).join(" / ") || "ยังไม่เลือก"
     },
     {
       label: "ประเภทคิว",
@@ -1009,7 +946,7 @@ export function BookingForm({ initialCustomers, initialPets = [], rooms, service
         : `${hotelCheckInDate} ถึง ${hotelCheckOutDate}`
     },
     {
-      label: isGrooming ? "บริการหลัก" : "ห้องพัก",
+      label: isGrooming ? "ประเภทบริการ" : "ห้องพัก",
       value: isGrooming
         ? selectedService?.name || "ยังไม่เลือก"
         : selectedRoom
@@ -1023,7 +960,7 @@ export function BookingForm({ initialCustomers, initialPets = [], rooms, service
           ? `${formatCurrency(totalAmountNumber)} บาท${showPaymentNow ? ` / รับแล้ว ${formatCurrency(receivedAmountNumber)} บาท` : ""}`
           : showPaymentNow && receivedAmountNumber > 0
             ? `รับแล้ว ${formatCurrency(receivedAmountNumber)} บาท`
-            : isGrooming ? "ประมาณการ " + estimate + " บาท · ยังไม่สรุปยอดจริง" : "ยังไม่สรุปยอด"
+            : isGrooming ? "ประมาณการ " + estimateTotal + " บาท · ยังไม่สรุปยอดจริง" : "ยังไม่สรุปยอด"
     }
   ];
 
@@ -1040,7 +977,7 @@ export function BookingForm({ initialCustomers, initialPets = [], rooms, service
       message: isGrooming
         ? serviceId
           ? `บริการ ${selectedService?.name || "ถูกเลือกแล้ว"}`
-          : "กรุณาเลือกบริการหลัก"
+          : "กรุณาเลือกประเภทบริการ"
         : hotelDateValidation.message
     },
     {
@@ -1056,11 +993,11 @@ export function BookingForm({ initialCustomers, initialPets = [], rooms, service
   ];
 
   const canSubmit =
-    customerReady &&
+    customerReady && selectedPetCount <= 5 && extraNames.every(name => name.trim()) &&
     Boolean(startAt && effectiveEndAt) &&
-    (isGrooming ? Boolean(serviceId && performedById) : Boolean(roomId)) &&
+    (isGrooming ? jobs.length > 0 && jobs.every(j => j.option && j.draft.primary) && (!multi || completePrices) && effectiveEndAt > startAt : Boolean(roomId)) &&
     !groomingGuard.blocking &&
-    !hotelRoomGuard.blocking &&
+    !hotelRoomGuard.blocking && !roomError &&
     !paymentValidation.blocking;
 
   return (
@@ -1141,7 +1078,7 @@ export function BookingForm({ initialCustomers, initialPets = [], rooms, service
           <input
             className="input"
             value={customerSearch}
-            onChange={(event) => setCustomerSearch(event.target.value)}
+            onChange={(event) => { setCustomerSearch(event.target.value); setCustomerLookupStatus("loading"); setCustomerMode("existing"); setCustomerId(""); setExtraNames([]); }}
             placeholder="เช่น คุณซิสตร้า / น้องอุนจิ / 0650170175"
           />
         </label>
@@ -1157,7 +1094,14 @@ export function BookingForm({ initialCustomers, initialPets = [], rooms, service
           <button
             className={`btn ${customerMode === "new" ? "btn-primary" : "btn-secondary"}`}
             type="button"
-            onClick={() => setCustomerMode("new")}
+            disabled={customerLookupStatus === "loading"}
+            onClick={() => {
+              const draft = parseCustomerSearchDraft(customerSearch);
+              setCustomerFullName(draft.customerFullName || "");
+              setCustomerPhone(draft.customerPhone || "");
+              setNewPetName(draft.petName || "");
+              setCustomerMode("new"); setShowSecondaryPet(false); setExtraNames([]); setWork({});
+            }}
           >
             เพิ่มลูกค้าใหม่
           </button>
@@ -1173,7 +1117,7 @@ export function BookingForm({ initialCustomers, initialPets = [], rooms, service
                   name="customerId"
                   value={resolvedCustomerId}
                   onChange={(event) => {
-                    setCustomerId(event.target.value);
+                    setCustomerId(event.target.value); setExtraNames([]); setExtraSpecies("cat"); setManualTotalAmount(""); setReceivedAmount(""); setWork({});
                     setPrimaryPetId("");
                     setSecondaryPetId("");
                     setShowSecondaryPet(false);
@@ -1187,7 +1131,7 @@ export function BookingForm({ initialCustomers, initialPets = [], rooms, service
                   </option>
                   {filteredCustomers.map((customer) => (
                     <option key={customer.id} value={customer.id}>
-                      {customer.full_name} {customer.phone ? `(${customer.phone})` : ""}
+                      {customer.full_name} {customer.matchedPets?.join(" / ")} {customer.phone ? `(${customer.phone})` : ""}
                     </option>
                   ))}
                 </select>
@@ -1201,13 +1145,13 @@ export function BookingForm({ initialCustomers, initialPets = [], rooms, service
                     name="petId"
                     value={resolvedPrimaryPetId}
                     onChange={(event) => {
-                      setPrimaryPetId(event.target.value);
+                      setPrimaryPetId(event.target.value); setManualTotalAmount(""); setReceivedAmount("");
                       setSecondaryPetId("");
                       setShowSecondaryPet(false);
                       setAdditionalPetIds([]);
                       setAdditionalPetNames([]);
                     }}
-                    required
+                    required={!extraNames.length}
                   >
                     <option value="">
                       {petLookupStatus === "loading" ? "กำลังโหลดสัตว์เลี้ยง..." : resolvedCustomerId ? "เลือกสัตว์เลี้ยง" : "เลือกลูกค้าก่อน"}
@@ -1233,7 +1177,7 @@ export function BookingForm({ initialCustomers, initialPets = [], rooms, service
                     }
                     setShowSecondaryPet(!showSecondaryPet);
                   }}
-                  disabled={!canAddSecondaryPet}
+                  disabled={!canAddSecondaryPet || (!showSecondaryPet && selectedPetCount >= 5)}
                 >
                   <Plus size={20} strokeWidth={2.7} />
                 </button>
@@ -1273,7 +1217,7 @@ export function BookingForm({ initialCustomers, initialPets = [], rooms, service
                 </label>
                 <button className="btn btn-ghost" type="button" onClick={() => setAdditionalPetIds((current) => current.filter((_, position) => position !== index))}>นำตัวที่ {index + 3} ออกจากคิว</button>
               </div>)}
-              {additionalPetIds.length < 3 ? <button className="btn btn-secondary" type="button" disabled={!resolvedSecondaryPetId || availablePrimaryPets.length <= additionalPetIds.length + 2} onClick={() => setAdditionalPetIds((current) => [...current, ""])}>เพิ่มสัตว์เลี้ยงตัวที่ {additionalPetIds.length + 3}</button> : null}
+              {additionalPetIds.length < 3 ? <button className="btn btn-secondary" type="button" disabled={selectedPetCount >= 5 || !resolvedSecondaryPetId || availablePrimaryPets.length <= additionalPetIds.length + 2} onClick={() => setAdditionalPetIds((current) => [...current, ""])}>เพิ่มสัตว์เลี้ยงตัวที่ {additionalPetIds.length + 3}</button> : null}
             </div> : null}
 
             {resolvedCustomer && resolvedPrimaryPet ? (
@@ -1288,6 +1232,14 @@ export function BookingForm({ initialCustomers, initialPets = [], rooms, service
               </div>
             ) : null}
 
+            {resolvedCustomerId && <>
+              {extraNames.map((name,i) => <div key={i} className="grid-2">
+                <label className="label">ชื่อสัตว์ใหม่<input className="input" name="extraName" required value={name} onChange={e => setExtraNames(extraNames.map((n,k) => i===k ? e.target.value : n))}/></label>
+                <label className="label">ประเภทสัตว์<select className="select" name="extraSpecies" defaultValue={extraSpecies}><option value="cat">แมว</option><option value="dog">สุนัข</option></select></label>
+              </div>)}
+              {selectedPetCount < 5 && <button type="button" className="btn btn-secondary" onClick={() => setExtraNames([...extraNames,""])}>เพิ่มสัตว์ใหม่ในบิล</button>}
+              {!!extraNames.length && <button type="button" className="btn btn-ghost" onClick={() => setExtraNames(extraNames.slice(0,-1))}>ลบตัวใหม่ล่าสุด</button>}
+            </>}
             {customerLookupStatus === "error" ? <FieldMessage tone="danger">ไม่สามารถค้นหาลูกค้าได้</FieldMessage> : null}
             {petLookupStatus === "error" ? <FieldMessage tone="danger">ไม่สามารถโหลดสัตว์เลี้ยงของลูกค้ารายนี้ได้</FieldMessage> : null}
             {!filteredCustomers.length && customerLookupStatus !== "loading" ? <FieldMessage tone="warning">ไม่พบลูกค้าที่ตรงกับคำค้น ลองเพิ่มลูกค้าใหม่แทน</FieldMessage> : null}
@@ -1352,7 +1304,7 @@ export function BookingForm({ initialCustomers, initialPets = [], rooms, service
             {showSecondaryPet ? <label className="label">ชื่อน้องตัวที่ 2
               <input className="input" name="newSecondaryPetName" value={newSecondaryPetName} onChange={(event) => setNewSecondaryPetName(event.target.value)}
                 pattern="[^/／]+" title="กรอกชื่อน้องหนึ่งตัวต่อช่อง" placeholder="ชื่อน้องตัวที่ 2" required />
-              <span className="label-hint">จะบันทึกเป็นสัตว์เลี้ยงอีกตัวในบิลเดียวกัน</span>
+              <select className="select" aria-label="ประเภทสัตว์ตัวที่ 2" name="otherSpecies" defaultValue={importPreview?.data.speciesHint ?? "cat"}><option value="cat">แมว</option><option value="dog">สุนัข</option></select>
             </label> : null}
             <button className="btn btn-secondary" type="button" onClick={() => { setShowSecondaryPet(!showSecondaryPet); setNewSecondaryPetName(""); setAdditionalPetNames([]); }}>
               {showSecondaryPet ? "นำสัตว์เลี้ยงที่เพิ่มออกจากคิว" : "เพิ่มสัตว์เลี้ยงตัวที่ 2"}
@@ -1362,6 +1314,7 @@ export function BookingForm({ initialCustomers, initialPets = [], rooms, service
             {showSecondaryPet ? <div className="stack">
               {additionalPetNames.map((name, index) => <div className="stack" key={index}>
                 <label className="label">ชื่อน้องตัวที่ {index + 3}<input className="input" name="newAdditionalPetName" value={name} required pattern="[^/／]+" title="กรอกชื่อน้องหนึ่งตัวต่อช่อง" onChange={(event) => setAdditionalPetNames((current) => current.map((value, position) => position === index ? event.target.value : value))} /></label>
+                <select className="select" aria-label={"ประเภทสัตว์ตัวที่ " + (index+3)} name="otherSpecies" defaultValue={importPreview?.data.speciesHint ?? "cat"}><option value="cat">แมว</option><option value="dog">สุนัข</option></select>
                 <button className="btn btn-ghost" type="button" onClick={() => setAdditionalPetNames((current) => current.filter((_, position) => position !== index))}>นำตัวที่ {index + 3} ออกจากคิว</button>
               </div>)}
               {additionalPetNames.length < 3 ? <button className="btn btn-secondary" type="button" onClick={() => setAdditionalPetNames((current) => [...current, ""])}>เพิ่มสัตว์เลี้ยงตัวที่ {additionalPetNames.length + 3}</button> : null}
@@ -1378,7 +1331,7 @@ export function BookingForm({ initialCustomers, initialPets = [], rooms, service
         <div>
           <p className="section-kicker">Step 2</p>
           <h2 className="form-section-title">ข้อมูลคิว</h2>
-          <p className="form-section-copy">เลือกประเภทคิว วันเวลา และบริการหลักที่ใช้สร้างรายการนี้</p>
+          <p className="form-section-copy">เลือกประเภทคิว วันเวลา และประเภทบริการที่ใช้สร้างรายการนี้</p>
         </div>
 
         <label className="label">
@@ -1389,11 +1342,11 @@ export function BookingForm({ initialCustomers, initialPets = [], rooms, service
             value={bookingType}
             onChange={(event) => {
               const nextType = event.target.value as "grooming" | "hotel";
-              setBookingType(nextType);
+              setBookingType(nextType); setWork({}); setManualEnd("");
               setManualTotalAmount("");
               if (nextType === "hotel") {
                 setStartAt(hotelCheckInDate + "T00:00");
-                setEndAt(getDatePart(endAt) + "T00:00");
+                setEndAt(nextDay(hotelCheckInDate) + "T00:00");
               } else setStartAt(hotelCheckInDate + "T10:00");
               setServiceId("");
               setOtherRooms([]); setRoomId("");
@@ -1446,45 +1399,54 @@ export function BookingForm({ initialCustomers, initialPets = [], rooms, service
               </label>
             </div>
 
-            <label className="label">
-              บริการหลัก
-              <select
-                className="select"
-                name="serviceId"
-                value={serviceId}
-                onChange={(event) => setServiceId(event.target.value)}
-                required
-              >
-                <option value="">เลือกบริการ</option>
-                {groomingServices.map((service) => (
-                  <option key={service.id} value={service.id}>
-                    {service.name}
-                  </option>
-                ))}
-              </select>
+            <label className="label">เวลาสิ้นสุด
+              <input className="input" type="time" value={getTimePart(effectiveEndAt)} onChange={e => setManualEnd(e.target.value)} />
             </label>
-
-            <div className="grid-2">
-              <label className="label">ยอดประมาณการ (บาท)
-                <input className="input" name="estimate" type="number" min="0" value={estimate} onChange={event => setEstimate(event.target.value)} />
-              </label>
-              <label className="label">พนักงานตั้งต้นบนเครื่องนี้
-                <select className="select" value={staffDefault} onChange={event => {
-                  setStaffDefault(event.target.value);
-                  localStorage.setItem("moku.primaryStaff", event.target.value);
-                  setPerformedById(event.target.value);
-                }}>
-                  <option value="">ไม่กำหนด</option>
-                  {staffOptions.map(person => <option key={person.id} value={person.id}>{person.full_name}</option>)}
-                </select>
-              </label>
-            </div>
-            <BookingStaffFields primaryId={performedById} secondaryId={secondaryPerformedById}
-              pets={customerMode === "existing" ? [resolvedPrimaryPet, showSecondaryPet ? resolvedSecondaryPet : null, ...(showSecondaryPet ? additionalPetIds.map((id) => availablePrimaryPets.find((pet) => pet.id === id)) : [])].filter((pet): pet is NonNullable<typeof pet> => Boolean(pet)).map((pet) => ({ id: pet.id, name: pet.name }))
-                : [{ id: DRAFT_PET_IDS[0], name: newPetName }, ...(showSecondaryPet ? [{ id: DRAFT_PET_IDS[1], name: newSecondaryPetName }, ...additionalPetNames.map((name, index) => ({ id: DRAFT_PET_IDS[index + 2], name }))] : [])].filter((pet) => pet.name.trim())} totalAmount={totalAmountNumber}
-              onTotalAmountChange={(amount) => setManualTotalAmount(String(amount))}
-              onPrimaryChange={setPerformedById} onSecondaryChange={setSecondaryPerformedById} staffOptions={staffOptions} required />
-
+            {manualEnd && <button type="button" className="btn btn-ghost" onClick={() => setManualEnd("")}>คำนวณเวลาสิ้นสุดใหม่</button>}
+            {effectiveEndAt <= startAt && <FieldMessage tone="danger">เลือกเวลาสิ้นสุดหลังเวลาเริ่ม</FieldMessage>}
+            <label className="label">ประมาณการต่อตัว (รวม {estimateTotal} บาท)
+              <input className="input" type="number" min="0" value={estimate} onChange={e => setEstimate(e.target.value)} />
+            </label>
+            <input type="hidden" name="estimate" value={estimateTotal}/>
+            <input type="hidden" name="performedById" value={performedById}/>
+            <input type="hidden" name="secondaryPerformedById" value={jobs[0]?.draft.secondary || ""}/>
+            <input type="hidden" name="groomingAllocation" value={JSON.stringify(multi ? { version: 2, pets: jobs.map(j => ({
+              petId: j.id, amount: Number(j.draft.amount), performedById: j.draft.primary,
+              secondaryPerformedById: j.draft.secondary || null, allocation: j.allocation
+            })) } : jobs[0]?.allocation ?? null)}/>
+            {jobs.map(({id,name,draft,option},i) => {
+              const patch = (change: Partial<Work>) => setWork(old => ({...old,[id]:{...old[id],...change}}));
+              return <section key={id} className="stack panel-muted card">
+                <strong>{name || "สัตว์ตัวที่ " + (i+1)}</strong>
+                <label className="label">ประเภทบริการ
+                  <select className="select" required name="serviceId" value={draft.service} onChange={e => {
+                    if (!i) setServiceId(e.target.value); else patch({service:e.target.value});
+                    patch({workers:{}}); setManualEnd("");
+                  }}>
+                    <option value="">เลือกบริการ</option>
+                    {!options.some(o => !o.profile) && <option disabled>บริการอื่น ๆ · ยังไม่มีในรายการบริการ</option>}
+                    {options.map(o => <option key={o.id} value={o.id}>{o.profile ? o.name : "บริการอื่น ๆ · " + o.name}</option>)}
+                  </select>
+                </label>
+                <label className="label">บริการเสริม / เบอร์ใบมีด<input className="input" name="serviceDetails" value={draft.details} onChange={e => patch({details:e.target.value})}/></label>
+                <div className="grid-2">
+                  <label className="label">ราคาจริง (บาท)<input className="input" type="number" min="0" required={multi} value={multi ? draft.amount : manualTotalAmount}
+                    onChange={e => multi ? patch({amount:e.target.value}) : setManualTotalAmount(e.target.value)}/></label>
+                  <label className="label">น้ำหนัก (กก.)<input className="input" name="jobWeight" type="number" min="0.01" step="0.01" placeholder="คงค่าเดิม" value={draft.weight} onChange={e => patch({weight:e.target.value})}/></label>
+                </div>
+                <BookingStaffFields hideStages fieldPrefix={"job"+i} primaryId={draft.primary} secondaryId={draft.secondary} staffOptions={staffOptions} required
+                  onPrimaryChange={primary => patch({primary})} onSecondaryChange={secondary => patch({secondary})}/>
+                {!draft.primary && <FieldMessage tone="danger">เลือกพนักงานหลัก</FieldMessage>}
+                {multi && !draft.amount && <FieldMessage tone="warning">กรอกราคาของตัวนี้</FieldMessage>}
+                {option?.profile && draft.secondary && GROOMING_PROFILES[option.profile].map(stage =>
+                  <label className="label" key={stage.key}>{stage.label}
+                    <select className="select" value={draft.workers[stage.key] || "A"} onChange={e => patch({workers:{...draft.workers,[stage.key]:e.target.value}})}>
+                      <option value="A">A · {staffName(draft.primary)}</option><option value="B">B · {staffName(draft.secondary)}</option><option>A+B</option>
+                    </select>
+                  </label>)}
+              </section>;
+            })}
+            {multi && <strong>รวม {totalAmountNumber} บาท</strong>}
             {groomingGuard.message ? (
               <FieldMessage tone={groomingGuard.ok ? "success" : "warning"}>{groomingGuard.message}</FieldMessage>
             ) : null}
@@ -1555,7 +1517,7 @@ export function BookingForm({ initialCustomers, initialPets = [], rooms, service
                 {displayedEligibleRooms.map(room => <option key={room.room_id} value={room.room_id}>{room.code} · {room.name} (สูงสุด {room.max_pets} ตัว)</option>)}
               </select>
             </label>)}
-            <p className="label-hint">เลือกห้องซ้ำเพื่อพักด้วยกันได้ ระบุราคาแพ็กเกจหรือราคาพิเศษรวมทุกห้องและรับมัดจำครั้งเดียวในรายละเอียดเพิ่มเติม</p>
+            <p className="label-hint">เลือกห้องซ้ำเพื่อพักด้วยกันได้ ระบุราคาแพ็กเกจหรือราคาพิเศษรวมทุกห้องและรับมัดจำครั้งเดียวต่อบิล</p>
             {roomSelectionNotice ? <FieldMessage tone="warning">{roomSelectionNotice}</FieldMessage> : null}
             {hotelRoomGuard.message ? (
               <FieldMessage tone={hotelRoomGuard.ok ? "success" : "warning"}>{hotelRoomGuard.message}</FieldMessage>
@@ -1567,42 +1529,39 @@ export function BookingForm({ initialCustomers, initialPets = [], rooms, service
         <input type="hidden" name="endAt" value={effectiveEndAt} />
       </section>
 
-      <details className="form-section booking-collapsible" open={isDetailsOpen} onToggle={(event) => setIsDetailsOpen(event.currentTarget.open)}>
-        <summary className="booking-collapsible-summary">
-          <div>
-            <p className="section-kicker">Optional</p>
-            <h2 className="form-section-title">รายละเอียดเพิ่มเติม</h2>
-          </div>
-          <span className="muted">เปิดเมื่ออยากเพิ่มหมายเหตุ รับเงิน หรือข้อมูลเสริม</span>
-        </summary>
-
-        <div className="stack">
+      {isHotel && <section className="form-section stack">
+                  {isHotel && hotelServices.length ? (
             <label className="label">
-              หมายเหตุคิว
-              <textarea
-                className="textarea"
-                name="note"
-                value={note}
-                onChange={(event) => setNote(event.target.value)}
-                placeholder="ข้อมูลที่อยากให้ทีมเห็นในคิวนี้"
-              />
+              แพ็กเกจโรงแรม · ราคาอ้างอิง
+              <select
+                className="select"
+                name="serviceId"
+                value={serviceId}
+                onChange={(event) => {
+                  const id = event.target.value;
+                  setServiceId(id);
+                }}
+              >
+                <option value="">ไม่เลือกก็ได้</option>
+                {hotelServices.map((service) => (
+                  <option key={service.id} value={service.id}>
+                    {service.name} · {formatCurrency(service.price)} บาท
+                  </option>
+                ))}
+              </select>
             </label>
+          ) : null}
 
-          <label className="label">
-            ยอดจริง / ราคาพิเศษ (บาท)
-            <input
-              className="input"
-              inputMode="numeric"
-              value={manualTotalAmount}
-              readOnly={isGrooming && selectedPetCount > 1}
-              onChange={(event) => setManualTotalAmount(event.target.value.replace(/[^\d]/g, ""))}
-              placeholder="0"
-            />
-            <p className="label-hint">
-              {isGrooming && selectedPetCount > 1 ? "รวมอัตโนมัติจากราคาบริการของแต่ละตัว" : "ปล่อยว่างได้ถ้ายังไม่สรุปยอด แต่ถ้าจะรับเงินควรระบุยอดรวมก่อน"}
-            </p>
-          </label>
 
+        <strong>{nights} คืน · {roomRates.length} ห้อง</strong>
+        {roomRates.map(r => <span key={r.room_id}>{r.code} · {packageRate ?? r.nightly_rate} บาท/คืน · {Number(packageRate ?? r.nightly_rate)*nights} บาท</span>)}
+        <div className="grid-2">
+          <label className="label">บริการเพิ่ม (บาท)<input className="input" min="0" type="number" value={extras} onChange={e => setExtras(e.target.value)}/></label>
+          <label className="label">ส่วนลด (บาท)<input className="input" min="0" type="number" value={discount} onChange={e => setDiscount(e.target.value)}/></label>
+        </div>
+        <button className="btn btn-secondary" type="button" disabled={hotelQuote<0} onClick={()=>setManualTotalAmount(String(hotelQuote))}>ใช้ยอดคำนวณ {hotelQuote} บาท</button>
+        <label className="label">ยอดจริงตามที่ตกลง (บาท)<input className="input" type="number" min="0" value={manualTotalAmount} onChange={e => setManualTotalAmount(e.target.value)}/></label>
+      </section>}
           <div className="stack panel-muted card">
             <div className="list-card-top">
               <div>
@@ -1631,9 +1590,7 @@ export function BookingForm({ initialCustomers, initialPets = [], rooms, service
                         const nextType = event.target.value as PaymentCollectionType;
                         setPaymentCollectionType(nextType);
 
-                        if (nextType === "full" && receivedAmount && !manualTotalAmount) {
-                          setManualTotalAmount(receivedAmount);
-                        }
+                        if (nextType === "none") setReceivedAmount("");
                       }}
                     >
                       <option value="none">ยังไม่รับเงิน</option>
@@ -1661,20 +1618,18 @@ export function BookingForm({ initialCustomers, initialPets = [], rooms, service
 
                 <div className="grid-2">
                   <label className="label">
+                    วันที่รับเงินจริง
+                    <input className="input" type="date" name="receivedDate" required value={receivedDate} onChange={e => setReceivedDate(e.target.value)} max={getDatePart(defaults.startAt)}/>
+                  </label>
+                  <label className="label">
                     จำนวนเงินที่รับ
                     <input
                       className="input"
                       name="receivedAmount"
                       inputMode="numeric"
-                      value={receivedAmount}
-                      onChange={(event) => {
-                        const nextValue = event.target.value.replace(/[^\d]/g, "");
-                        setReceivedAmount(nextValue);
-
-                        if (paymentCollectionType === "full" && nextValue && !manualTotalAmount) {
-                          setManualTotalAmount(nextValue);
-                        }
-                      }}
+                      value={paymentValue}
+                      readOnly={paymentCollectionType === "full"}
+                      onChange={e => setReceivedAmount(e.target.value.replace(/[^0-9]/g,""))}
                       placeholder="0"
                     />
                   </label>
@@ -1713,29 +1668,39 @@ export function BookingForm({ initialCustomers, initialPets = [], rooms, service
             )}
           </div>
 
-          {isHotel && hotelServices.length ? (
-            <label className="label">
-              แพ็กเกจโรงแรม · ราคาอ้างอิง
-              <select
-                className="select"
-                name="serviceId"
-                value={serviceId}
-                onChange={(event) => {
-                  const id = event.target.value;
-                  setServiceId(id);
-                  const pack = hotelServices.find(service => service.id === id);
-                  if (pack && !manualTotalAmount) setManualTotalAmount(String(pack.price));
-                }}
-              >
-                <option value="">ไม่เลือกก็ได้</option>
-                {hotelServices.map((service) => (
-                  <option key={service.id} value={service.id}>
-                    {service.name} · {formatCurrency(service.price)} บาท
-                  </option>
-                ))}
-              </select>
+      {isHotel && roomRates.length > 1 && <section className="form-section stack">
+        <label><input type="checkbox" checked={splitRooms} onChange={e=>setSplitRooms(e.target.checked)}/> ระบุยอดแยกต่อห้องในบิลเดียว</label>
+        {split && breakdown.map(({room,price,paid})=>{
+          const change = (patch:{price?:string;paid?:string}) => setRoomAmounts(prev=>({...prev,[room.room_id]:{...prev[room.room_id],...patch}}));
+          return <div className="grid-2" key={room.room_id}>
+            <label className="label">ราคาสุทธิ {room.code}<input className="input" type="number" name="roomPrice" required min="0" value={price} onChange={e=>change({price:e.target.value})}/></label>
+            <label className="label">รับ {room.code} · เหลือ {Number(price)-Number(paid)} บาท
+              <input className="input" type="number" name="roomPaid" required min="0" max={price} value={paid} readOnly={!showPaymentNow || paymentCollectionType !== "deposit"} onChange={e=>change({paid:e.target.value})}/>
             </label>
-          ) : null}
+          </div>;
+        })}
+        {roomError && <FieldMessage tone="danger">{roomError}</FieldMessage>}
+      </section>}
+      <details className="form-section booking-collapsible" open={isDetailsOpen} onToggle={(event) => setIsDetailsOpen(event.currentTarget.open)}>
+        <summary className="booking-collapsible-summary">
+          <div>
+            <p className="section-kicker">Optional</p>
+            <h2 className="form-section-title">รายละเอียดเพิ่มเติม</h2>
+          </div>
+          <span className="muted">เปิดเมื่ออยากเพิ่มหมายเหตุหรือข้อมูลเสริม</span>
+        </summary>
+
+        <div className="stack">
+            <label className="label">
+              หมายเหตุคิว
+              <textarea
+                className="textarea"
+                name="note"
+                value={note}
+                onChange={(event) => setNote(event.target.value)}
+                placeholder="ข้อมูลที่อยากให้ทีมเห็นในคิวนี้"
+              />
+            </label>
 
           {customerMode === "new" ? (
             <div className="stack">
@@ -1775,7 +1740,7 @@ export function BookingForm({ initialCustomers, initialPets = [], rooms, service
                   />
                 </label>
 
-                <label className="label">
+                {isHotel && <label className="label">
                   น้ำหนัก (กก.)
                   <input
                     className="input"
@@ -1785,7 +1750,7 @@ export function BookingForm({ initialCustomers, initialPets = [], rooms, service
                     onChange={(event) => setNewPetWeightKg(event.target.value)}
                     placeholder="ไม่บังคับ"
                   />
-                </label>
+                </label>}
               </div>
 
               <div className="grid-2">
@@ -1881,6 +1846,7 @@ export function BookingForm({ initialCustomers, initialPets = [], rooms, service
 
       <input type="hidden" name="customerMode" value={customerMode} />
       <input type="hidden" name="importedContextNote" value={importedContextNote} />
+      {isHotel && (extras || discount) && <input type="hidden" name="hotelDetails" value={"บริการเพิ่ม " + (extras || 0) + " บาท · ส่วนลด " + (discount || 0) + " บาท"}/>}
       <input type="hidden" name="totalAmount" value={computedTotalAmount} />
     </form>
   );

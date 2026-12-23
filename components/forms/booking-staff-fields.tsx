@@ -9,9 +9,10 @@ type SavedStaff = { id: string | null; name: string | null };
 export type GroomingPetOption = { id: string; name: string };
 
 export function BookingStaffFields({
-  primaryId, secondaryId, onPrimaryChange, onSecondaryChange, staffOptions, savedStaff = [], required = false, disabled = false, groomingAllocation = null,
+  hideStages = false, primaryId, secondaryId, onPrimaryChange, onSecondaryChange, staffOptions, savedStaff = [], required = false, disabled = false, groomingAllocation = null,
   pets = [], totalAmount = 0, allocationInputName = "groomingAllocation", fieldPrefix = "", onAllocationChange, defaultWholeService = false, onTotalAmountChange
 }: {
+  hideStages?: boolean;
   primaryId: string;
   secondaryId: string;
   onPrimaryChange: (value: string) => void;
@@ -62,7 +63,7 @@ export function BookingStaffFields({
         </label>
       </div>
       {!primaryId && !disabled ? <input type="hidden" name={`${fieldPrefix}secondaryPerformedById`} value="" /> : null}
-      <GroomingStageFields primaryId={primaryId} secondaryId={secondaryId} initial={groomingAllocation && !isPerPetAllocation(groomingAllocation) ? groomingAllocation : null} options={options} required={required} disabled={disabled} inputName={allocationInputName} onAllocationChange={onAllocationChange} defaultWholeService={defaultWholeService} />
+      {!hideStages && <GroomingStageFields primaryId={primaryId} secondaryId={secondaryId} initial={groomingAllocation && !isPerPetAllocation(groomingAllocation) ? groomingAllocation : null} options={options} required={required} disabled={disabled} inputName={allocationInputName} onAllocationChange={onAllocationChange} defaultWholeService={defaultWholeService} />}
     </div>
   );
 }
@@ -79,7 +80,7 @@ function GroomingStageFields({ primaryId, secondaryId, initial, options, require
   const [workers, setWorkers] = useState<Record<string, string>>(() => Object.fromEntries(
     Object.entries(initial?.stages ?? {}).map(([key, ids]) => [key, ids.length === 2 ? "both" : ids[0] === secondaryId ? "secondary" : "primary"])
   ));
-  const stageProfile = profile === "bath_only" || profile === "bath_and_haircut" ? profile : null;
+  const stageProfile = profile && profile !== "whole_service" ? profile : null;
   const definitions = stageProfile ? GROOMING_PROFILES[stageProfile] : [];
   const stages = Object.fromEntries(definitions.map((stage) => {
     const selected = secondaryId ? workers[stage.key] ?? "primary" : "primary";
@@ -96,6 +97,8 @@ function GroomingStageFields({ primaryId, secondaryId, initial, options, require
         {([
           ["bath_only", "อาบน้ำอย่างเดียว", "อาบน้ำ เป่าขน และเก็บงาน"],
           ["bath_and_haircut", "อาบน้ำพร้อมตัดขน", "ดูแลครบ พร้อมตัดแต่งทรง"],
+          ["haircut_only", "ตัดขนอย่างเดียว", "ตัดขน"],
+          ["nails", "ตัดเล็บ", "ตัดเล็บ"],
           ["whole_service", "บริการอื่น", "ระบุผู้ทำทั้งบริการ"]
         ] as const).map(([value, title, hint]) => <label className="grooming-profile-option" key={value}>
           <input type="radio" name={`${groupId}-profile`} value={value} checked={profile === value} required={required} onChange={() => setProfile(value)} />
@@ -104,7 +107,7 @@ function GroomingStageFields({ primaryId, secondaryId, initial, options, require
       </div>
     </fieldset>
     <input type="hidden" name={inputName} value={serializedAllocation} disabled={disabled} />
-    {stageProfile ? <div className="stack">
+    {stageProfile && !secondaryId ? <p className="grooming-help">พนักงานหลักทำทุกขั้นตอน</p> : stageProfile ? <div className="stack">
       <div><strong>ใครทำขั้นตอนไหน</strong><p className="grooming-help">{!primaryId ? "เลือกพนักงานด้านบนก่อนระบุผู้ทำแต่ละขั้นตอน" : secondaryId ? "แตะชื่อผู้ทำ หรือเลือกทำร่วมกัน" : "พนักงานหลักรับผิดชอบทุกขั้นตอน เพิ่มพนักงานร่วมงานได้ด้านบน"}</p></div>
       <div className="grooming-stage-list">
         {definitions.map((stage, index) => <fieldset className="grooming-stage" key={stage.key} disabled={disabled || !primaryId}>

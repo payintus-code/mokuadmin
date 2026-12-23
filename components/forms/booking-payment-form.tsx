@@ -4,7 +4,7 @@ import Image from "next/image";
 import { isPerPetAllocation, type GroomingAllocation } from "@/lib/grooming-allocation";
 import { BookingStaffFields } from "@/components/forms/booking-staff-fields";
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useActionState, useEffect, useState } from "react";
 import { useFormStatus } from "react-dom";
 import { confirmPayment, updateRecordedPayment } from "@/app/actions/payments";
 import { formatBaht } from "@/lib/format";
@@ -120,6 +120,8 @@ export function BookingPaymentForm({
   secondaryPerformedByName,
   staffOptions
 }: BookingPaymentFormProps) {
+  const [receiveError, receive] = useActionState(confirmPayment, "");
+  const [editError, correct] = useActionState(updateRecordedPayment, "");
   const today = new Intl.DateTimeFormat("en-CA", {timeZone:"Asia/Bangkok"}).format(new Date());
   const savedMethod = payment?.method;
   const defaultMethod = savedMethod === "promptpay_qr" && !promptpayAvailable ? "cash" : savedMethod ?? (promptpayAvailable ? "promptpay_qr" : "cash");
@@ -198,8 +200,11 @@ export function BookingPaymentForm({
 
   return (
     <div className="stack">
-      <form action={confirmPayment} className="stack">
-        <input type="hidden" name="bookingId" value={bookingId} />
+      <form action={receive} className="stack">
+        {receiveError && <p role="alert">{receiveError}</p>}
+        <input type="hidden" name="expectedPaid" value={paidAmount} />
+            <input type="hidden" name="expectedTotal" value={totalAmount} />
+            <input type="hidden" name="bookingId" value={bookingId} />
         <input type="hidden" name="amount" value={canSubmitPayment ? calculatedRemainingAmount.toFixed(2) : "0"} />
         <label className="label">วันที่รับเงินจริง
           <input className="input" type="date" name="receivedDate" defaultValue={today} required max={today} />
@@ -329,9 +334,13 @@ export function BookingPaymentForm({
             <span className="status-badge status-confirmed">เปิดเมื่อต้องแก้</span>
           </summary>
 
-          <form action={updateRecordedPayment} className="stack">
+          <form action={correct} className="stack">
+            {editError && <p role="alert">{editError}</p>}
+            <input type="hidden" name="expectedPaid" value={paidAmount} />
+            <input type="hidden" name="expectedTotal" value={totalAmount} />
             <input type="hidden" name="bookingId" value={bookingId} />
             {staffField(totalAmount, false)}
+            <label className="label">วันที่รับเงินจริงสำหรับส่วนที่เพิ่ม<input type="date" className="input" name="receivedDate" required max={today} defaultValue={today} /></label>
 
             <label className="label">
               ยอดที่บันทึกไว้

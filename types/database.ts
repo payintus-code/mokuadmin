@@ -25,6 +25,7 @@ export type TransactionCategory =
   | "other_expense";
 
 export type Customer = {
+  matchedPets?: string[];
   id: string;
   full_name: string;
   phone: string | null;
@@ -89,6 +90,7 @@ export type ScheduleCalendarDay = {
 };
 
 export type BookingDetailViewModel = {
+  receipts: Array<{ payment_date:string; amount:number; payment_method:string }>;
   estimated_amount?: number | null;
   pets: Array<{ id: string; name: string }>;
   booking_id: string;

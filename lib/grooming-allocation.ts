@@ -1,4 +1,6 @@
 export const GROOMING_PROFILES = {
+  haircut_only: [{ key: "cut", label: "ตัดขน", percent: 100 }],
+  nails: [{ key: "prep", label: "ตัดเล็บ", percent: 100 }],
   bath_only: [
     { key: "prep", label: "ตัดเล็บ / เช็ดหู / เตรียมตัว", percent: 10 },
     { key: "bath", label: "อาบน้ำ", percent: 30 },
@@ -64,7 +66,7 @@ export function parseGroomingAllocation(value: unknown, allowedStaffIds?: string
   }
   // Read allocations saved with the earlier profile names, without changing their percentages.
   const profile = data.profile === "cat_bath" ? "bath_only" : data.profile === "dog_groom" ? "bath_and_haircut" : data.profile;
-  if (profile !== "bath_only" && profile !== "bath_and_haircut") throw invalid();
+  if (profile !== "bath_only" && profile !== "bath_and_haircut" && profile !== "haircut_only" && profile !== "nails") throw invalid();
   if (!data.stages || typeof data.stages !== "object" || Array.isArray(data.stages)) throw invalid();
   const rawStages = data.stages as Record<string, unknown>;
   const definitions = GROOMING_PROFILES[profile];
@@ -72,7 +74,7 @@ export function parseGroomingAllocation(value: unknown, allowedStaffIds?: string
   const stages: Record<string, string[]> = {};
   for (const stage of definitions) {
     const ids = rawStages[stage.key];
-    if (!Array.isArray(ids) || ids.length < 1 || ids.length > 5 || new Set(ids).size !== ids.length ||
+    if (!Array.isArray(ids) || ids.length < 1 || ids.length > 2 || new Set(ids).size !== ids.length ||
         ids.some((id) => typeof id !== "string" || !id.trim() || (allowedStaffIds && !allowedStaffIds.includes(id)))) throw invalid();
     stages[stage.key] = ids;
   }

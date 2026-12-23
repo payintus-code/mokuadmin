@@ -4468,3 +4468,12 @@ textarea:focus-visible {
   .zoom-view-stage { animation: none; }
   .zoom-timeline-scroll { scroll-behavior: auto; }
 }
+
+.booking-form-shell :where(.stack,.grid-2,.label,.card,.select,.input,.textarea,.booking-review-grid > *) {
+  min-width: 0;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+@media (max-width: 600px) {
+  .booking-form-shell :where(.grid-2,.booking-review-grid) { grid-template-columns: minmax(0,1fr); }
+}

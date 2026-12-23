@@ -6,7 +6,7 @@ import { SetupNotice } from "@/components/ui/setup-notice";
 import { requireAdmin } from "@/lib/auth";
 import { hasSupabaseEnv } from "@/lib/env";
 import { formatBaht, formatDateInput } from "@/lib/format";
-import { getCashTransactionsByRange, getFinanceReportSummary, getStaffCommissionReport, groupTransactionsByDate } from "@/lib/finance";
+import { getCompletedServiceTotal, getCashTransactionsByRange, getFinanceReportSummary, getStaffCommissionReport, groupTransactionsByDate } from "@/lib/finance";
 import type { TransactionType } from "@/types/database";
 
 export const dynamic = "force-dynamic";
@@ -119,7 +119,7 @@ export default async function FinanceReportPage({
 
   await requireAdmin();
 
-  const [transactionsWithSentinel, summary, staffCommission] = await Promise.all([
+  const [transactionsWithSentinel, summary, staffCommission, serviceTotal] = await Promise.all([
     getCashTransactionsByRange(startDate, endDate, {
       offset: (page - 1) * REPORT_PAGE_SIZE,
       limit: REPORT_PAGE_SIZE + 1,
@@ -128,7 +128,8 @@ export default async function FinanceReportPage({
     getFinanceReportSummary(startDate, endDate, type === "all" ? undefined : type),
     showCommission && type !== "expense"
       ? getStaffCommissionReport(startDate, endDate)
-      : Promise.resolve({ rows: [], totalCommission: 0, unassignedServiceIncome: 0, unassignedRecipientCount: 0 })
+      : Promise.resolve({ rows: [], totalCommission: 0, unassignedServiceIncome: 0, unassignedRecipientCount: 0 }),
+    getCompletedServiceTotal(startDate,endDate)
   ]);
   const hasNextPage = transactionsWithSentinel.length > REPORT_PAGE_SIZE;
   const transactions = transactionsWithSentinel.slice(0, REPORT_PAGE_SIZE);
@@ -140,6 +141,8 @@ export default async function FinanceReportPage({
       <PageHeader title="รายงานการเงิน" subtitle="สรุปรายวัน รายเดือน และช่วงวันที่" />
 
       <section className="card stack">
+        <strong>ยอดคิวเสร็จตามวันเริ่มบริการ {formatBaht(serviceTotal)}</strong>
+        <span className="muted">รายรับและคอมมิชชันด้านล่างแยกตามวันที่รับเงินแต่ละครั้ง</span>
         <div className="btn-grid">
           <Link className="btn btn-secondary" href="/finance">
             กลับหน้าการเงิน

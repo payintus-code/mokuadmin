@@ -88,6 +88,9 @@ export default async function BookingDetailPage({
           </div>
         </div>
 
+        {booking.receipts.map((entry,i) => <div key={i}>
+          รับเงิน {entry.payment_date} · {entry.payment_method} · {formatBaht(entry.amount)}
+        </div>)}
         <div className="grid-2">
           <div>
             <div className="muted">เริ่ม</div>

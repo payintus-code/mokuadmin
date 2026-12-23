@@ -30,7 +30,12 @@ export async function lookupCustomers(query = "", limit?: number): Promise<Custo
     throw new Error(error.message);
   }
 
-  return (data ?? []) as Customer[];
+  const owners = (data ?? []) as Customer[];
+  if (!owners.length || !normalizedQuery) return owners;
+  const { data: pets, error: petError } = await supabase.from("pets").select("customer_id,name")
+    .in("customer_id", owners.map(owner => owner.id)).eq("is_active", true).ilike("name", "%" + normalizedQuery + "%");
+  if (petError) throw new Error(petError.message);
+  return owners.map(owner => ({ ...owner, matchedPets: pets.filter(p => p.customer_id === owner.id).map(p => p.name) }));
 }
 
 export async function lookupCustomerPets(customerId: string): Promise<Pet[]> {
